@@ -129,6 +129,7 @@ class AmeiseController extends Controller
         // nur entstehen, wenn die Archivierung in der Ameise geklappt hat.
         $allArchived = true;
         $archivedThreadIds = [];
+        $failedThreads = [];
         $excludedSenders = [];
         foreach($conversation->threads as $thread) {
             if ($crm_archive) {
@@ -165,8 +166,15 @@ class AmeiseController extends Controller
                 $archivedThreadIds[] = $thread->id;
             } else {
                 $allArchived = false;
+                $failedThreads[$thread->id] = [
+                    'error' => $archived
+                        ? $this->archiver->getLastAttachmentError()
+                        : $this->apiClient->getLastArchiveError(),
+                    'connection' => $this->apiClient->lastArchiveErrorIsConnection(),
+                ];
             }
         }
+        $firstError = !empty($failedThreads) ? reset($failedThreads)['error'] : null;
 
         // Nichts konnte archiviert werden: weder eine neue Zuordnung anlegen
         // noch eine bestehende Zuordnung überschreiben.
@@ -179,7 +187,8 @@ class AmeiseController extends Controller
 
             return response()->json([
                 'status' => false,
-                'message' => __('Die Archivierung in der Ameise ist fehlgeschlagen. Die Zuordnung wurde nicht gespeichert.'),
+                'message' => __('Die Archivierung in der Ameise ist fehlgeschlagen. Die Zuordnung wurde nicht gespeichert.')
+                    . ($firstError ? ' ' . __('Grund: :error', ['error' => $firstError]) : ''),
             ]);
         }
 
@@ -215,14 +224,29 @@ class AmeiseController extends Controller
         // Beim ersten Archivieren entsteht die Zuordnung erst hier.
         $this->archiver->getRecorder()->linkArchive($conversation->id, $crm_user_id, $crm_archive->id);
 
+        $failures = $this->archiver->getFailureTracker();
         foreach ($archivedThreadIds as $archivedThreadId) {
             CrmArchiveThread::create(['crm_archive_id' => $crm_archive->id,'thread_id' => $archivedThreadId,'conversation_id'=> $conversation->id ]);
+            $failures->clear($archivedThreadId, $crm_archive->id);
+        }
+        // Teilerfolg: Der Cron holt die übrigen Threads nach — mit Wartezeit
+        // und Obergrenze, und mit sichtbarem Grund in den Einstellungen.
+        foreach ($failedThreads as $failedThreadId => $failure) {
+            $failures->record(
+                $conversation->id,
+                $failedThreadId,
+                $crm_archive->id,
+                auth()->user()->id,
+                $failure['error'],
+                !$failure['connection']
+            );
         }
 
         $response = ['status' => $allArchived];
         if (!$allArchived) {
             // Teilerfolg: die bereits archivierten Threads bleiben zugeordnet.
-            $response['message'] = __('Nicht alle Nachrichten konnten in der Ameise archiviert werden.');
+            $response['message'] = __('Nicht alle Nachrichten konnten in der Ameise archiviert werden.')
+                . ($firstError ? ' ' . __('Grund: :error', ['error' => $firstError]) : '');
         }
         if (!empty($excludedSenders)) {
             // Einzelne Nachrichten wurden wegen des Absenders übersprungen.

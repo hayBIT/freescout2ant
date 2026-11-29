@@ -18,14 +18,34 @@ class ConversationArchiver
 
     private $recorder;
 
+    private $failures;
+
+    /** Grund des letzten Fehlschlags in archiveConversationWithAttachments(). */
+    private $lastAttachmentError;
+
     public function __construct(
         CrmApiClient $apiClient,
         ?SenderExclusion $senderExclusion = null,
-        ?ArchiveEntryRecorder $recorder = null
+        ?ArchiveEntryRecorder $recorder = null,
+        ?ArchiveFailureTracker $failures = null
     ) {
         $this->apiClient = $apiClient;
         $this->senderExclusion = $senderExclusion ?: new SenderExclusion();
         $this->recorder = $recorder ?: new ArchiveEntryRecorder();
+        $this->failures = $failures ?: new ArchiveFailureTracker();
+    }
+
+    public function getFailureTracker(): ArchiveFailureTracker
+    {
+        return $this->failures;
+    }
+
+    /**
+     * Grund, warum der letzte Anhang nicht archiviert werden konnte, oder null.
+     */
+    public function getLastAttachmentError()
+    {
+        return $this->lastAttachmentError;
     }
 
     /**
@@ -144,6 +164,7 @@ class ConversationArchiver
         $user = $user ?? auth()->user();
         $userTimezone = $user->timezone;
         $allArchived = true;
+        $this->lastAttachmentError = null;
         $conversation = $thread->conversation ?: Conversation::find($thread->conversation_id);
 
         if ($allAttachments->count() > 0) {
@@ -151,6 +172,7 @@ class ConversationArchiver
                 $path = storage_path("app/attachment/{$attachment['file_dir']}{$attachment['file_name']}");
                 if (!file_exists($path)) {
                     \Helper::log('conversation_archive', 'Attachment file not found: ' . $path);
+                    $this->lastAttachmentError = __('Anhang :name nicht gefunden.', ['name' => $attachment['file_name']]);
                     $allArchived = false;
                     continue;
                 }
@@ -189,6 +211,8 @@ class ConversationArchiver
                     );
                 } else {
                     \Helper::log('conversation_archive', 'Failed to archive attachment: ' . $subject);
+                    $this->lastAttachmentError = __('Anhang :name:', ['name' => $subject]) . ' '
+                        . ($this->apiClient->getLastArchiveError() ?: __('Unbekannter Fehler'));
                     $allArchived = false;
                 }
             }
@@ -232,6 +256,11 @@ class ConversationArchiver
             if (count($crmArchives) > 0) {
                 foreach ($crmArchives as $crmArchive) {
                     $isArchiveThread = CrmArchiveThread::where('crm_archive_id', $crmArchive->id)->where('thread_id',$thread->id)->first();
+                    // Nach einem Fehlschlag erst nach Ablauf der Wartezeit
+                    // erneut versuchen; aufgegebene Threads gar nicht mehr.
+                    if (!$isArchiveThread && !$this->failures->isDue($thread->id, $crmArchive->id)) {
+                        continue;
+                    }
                     if(!$isArchiveThread){
                         $contracts = !empty($crmArchive->contracts) ? json_decode($crmArchive->contracts, true) : [];
                         $divisions = !empty($crmArchive->divisions) ? json_decode($crmArchive->divisions, true) : [];
@@ -249,9 +278,25 @@ class ConversationArchiver
                                 $crmArchive->id
                             );
                         }
+                        $threadError = $archived ? null : $this->apiClient->getLastArchiveError();
+                        $isConnectionError = !$archived && $this->apiClient->lastArchiveErrorIsConnection();
                         $attachmentsArchived = $archived ? $this->archiveConversationWithAttachments($thread, $conversation_data, $user, $crmArchive->id) : false;
                         if($archived && (!$scanOnly || $attachmentsArchived)) {
                             CrmArchiveThread::create(['crm_archive_id' => $crmArchive->id,'thread_id' => $thread->id,'conversation_id'=> $conversation->id ]);
+                            $this->failures->clear($thread->id, $crmArchive->id);
+                        } else {
+                            if ($archived) {
+                                $threadError = $this->lastAttachmentError;
+                                $isConnectionError = $this->apiClient->lastArchiveErrorIsConnection();
+                            }
+                            $this->failures->record(
+                                $conversation->id,
+                                $thread->id,
+                                $crmArchive->id,
+                                $user->id,
+                                $threadError,
+                                !$isConnectionError
+                            );
                         }
                     }
                 }

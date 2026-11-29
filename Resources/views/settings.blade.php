@@ -72,3 +72,5 @@
         </div>
     </div>
 </form>
+
+@include('ameise::partials.status')
