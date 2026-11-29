@@ -18,6 +18,8 @@ class CrmApiClient
     private $client;
     private $lastArchiveEntryId;
     private $lastArchiveResponseMeta = [];
+    private $lastArchiveError;
+    private $lastArchiveErrorIsConnection = false;
 
     public function __construct(TokenService $tokenService)
     {
@@ -193,10 +195,13 @@ class CrmApiClient
     {
         $this->lastArchiveEntryId = null;
         $this->lastArchiveResponseMeta = [];
+        $this->lastArchiveError = null;
+        $this->lastArchiveErrorIsConnection = false;
         try {
             $tokenError = $this->checkTokenError();
             if ($tokenError) {
                 $this->ameiseLogStatus && \Helper::log('conversation_archive', 'Archive conversation skipped because token contains an error.');
+                $this->rememberArchiveError(__('Keine gültige Verbindung zur Ameise – bitte neu verbinden.'), true);
                 return false;
             }
             $this->ameiseLogStatus && \Helper::log('conversation_archive', 'Archive conversation request called.');
@@ -223,7 +228,9 @@ class CrmApiClient
                 return true;
             } elseif ($response->getStatusCode() === 401) {
                 $this->tokenService->disconnectAmeise();
+                $this->rememberArchiveError('HTTP 401: ' . __('Anmeldung bei der Ameise abgelaufen – bitte neu verbinden.'), true);
             } else {
+                $this->rememberArchiveError('HTTP ' . $response->getStatusCode() . ': ' . $this->sanitizeLogText((string) $response->getBody()));
                 $errorResponse = json_decode($response->getBody(), true);
                 $this->ameiseLogStatus && \Helper::log('conversation_archive', 'Request failed with status code: ' . $response->getStatusCode());
                 $this->ameiseLogStatus && \Helper::log(
@@ -233,6 +240,17 @@ class CrmApiClient
             }
         } catch (Exception $e) {
             $body = $e->getResponse() !== null ? (string) $e->getResponse()->getBody() : '';
+            if ($e->getResponse() !== null) {
+                $status = $e->getResponse()->getStatusCode();
+                $this->rememberArchiveError(
+                    'HTTP ' . $status . ': ' . ($body !== '' ? $this->sanitizeLogText($body) : $e->getMessage()),
+                    $status === 401
+                );
+            } else {
+                // Netzwerkfehler, Timeout: zählt als Versuch, die Wiederholung
+                // mit wachsendem Abstand überbrückt einen Ausfall.
+                $this->rememberArchiveError($e->getMessage());
+            }
             $this->ameiseLogStatus && \Helper::log('conversation_archive', 'Error body: ' . $this->sanitizeLogText($body));
             $this->ameiseLogStatus && \Helper::logException($e, 'conversation_archive');
             if ($e->getCode() === 401) {
@@ -242,6 +260,30 @@ class CrmApiClient
         return false;
     }
 
+
+    /**
+     * Grund, warum die letzte Archivierung gescheitert ist (Status und Antwort
+     * der Ameise bzw. die Fehlermeldung), oder null.
+     */
+    public function getLastArchiveError()
+    {
+        return $this->lastArchiveError;
+    }
+
+    /**
+     * Lag es an der Verbindung (Token fehlt oder abgelaufen) und nicht am
+     * Eintrag selbst? Dann zählt der Fehlschlag nicht als Versuch.
+     */
+    public function lastArchiveErrorIsConnection(): bool
+    {
+        return $this->lastArchiveErrorIsConnection;
+    }
+
+    private function rememberArchiveError(string $message, bool $isConnection = false)
+    {
+        $this->lastArchiveError = mb_substr($message, 0, 1000);
+        $this->lastArchiveErrorIsConnection = $isConnection;
+    }
 
     /**
      * ID des zuletzt angelegten Archiveintrags, sofern die Ameise eine geliefert hat.

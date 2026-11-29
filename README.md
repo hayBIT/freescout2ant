@@ -168,6 +168,25 @@ Einträge ohne ermittelte UUID sind mit *nicht zugeordnet* gekennzeichnet und ha
 Stift-Symbol. Das Symbol ↻ in der Kopfzeile schlägt die Zuordnung für die geöffnete
 Konversation nach; beim ersten Öffnen geschieht das automatisch.
 
+## Status und fehlgeschlagene Archivierungen
+
+Unter **Einstellungen → Ameise** zeigt der Abschnitt *Status* unterhalb des Formulars:
+
+* den letzten Lauf der Nacharchivierung (`ameise:archive-threads`) — ist er älter als
+  15 Minuten, läuft der FreeScout-Cron vermutlich nicht,
+* die verbundenen Benutzer mit Token-Zustand und ob der Scope der Archive-API im Token steht,
+* die Archiveinträge je Abgleichstatus,
+* fehlgeschlagene Archivierungen mit dem Grund aus der Antwort der Ameise.
+
+Scheitert die Archivierung eines Threads, versucht der Cron sie mit wachsendem Abstand
+erneut (5, 10, 20 … Minuten, höchstens ein Tag) und gibt nach 10 Versuchen auf. Fehlt
+nur die Verbindung (Token abgelaufen), zählt das nicht als Versuch. Über *Erneut
+versuchen* werden einzelne oder alle Fehlversuche zurückgesetzt; der nächste Cron-Lauf
+greift sie wieder auf. Die Seite liest nur lokale Daten und ruft keine API auf.
+
+Nach dem Update ist die Datenbankmigration nötig (`php artisan migrate`), sonst bleibt
+der Abschnitt zu den Fehlversuchen leer — die Archivierung selbst läuft unverändert.
+
 ## Logging
 Verbose module logs (including Cron-Logeinträge) are disabled by default to avoid
 ein übermäßiges Wachstum der `activity_logs`-Tabelle. Bei Bedarf können Sie sie
