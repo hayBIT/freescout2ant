@@ -204,6 +204,18 @@ class ConversationArchiver
 
     public function archiveConversationData($conversation, $thread = null, $user = null)
     {
+        ConversationLock::run($conversation->id, function () use ($conversation, $thread, $user) {
+            $this->archiveConversationDataLocked($conversation, $thread, $user);
+        });
+    }
+
+    /**
+     * Läuft unter der Sperre der Konversation: Die Prüfung, ob ein Thread
+     * bereits archiviert ist, und das Setzen des Merkers dürfen nicht von
+     * einem zweiten Prozess überholt werden.
+     */
+    private function archiveConversationDataLocked($conversation, $thread = null, $user = null)
+    {
         $thread =  $thread ?? $conversation->getLastThread();
         $user = $user ?? auth()->user();
         if ($this->shouldArchiveThread($conversation, $thread)) {

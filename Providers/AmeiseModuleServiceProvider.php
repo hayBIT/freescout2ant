@@ -322,6 +322,8 @@ class AmeiseModuleServiceProvider extends ServiceProvider
         // Assuming you have access to the Schedule instance here
         // If not, you may need to resolve it from the container
         $schedule = app(Schedule::class);
-        $schedule->command('ameise:archive-threads')->everyFiveMinutes();
+        // Ein Lauf, der länger als fünf Minuten braucht, soll nicht vom nächsten
+        // überholt werden und dieselben Threads erneut einreihen.
+        $schedule->command('ameise:archive-threads')->everyFiveMinutes()->withoutOverlapping();
     }
 }

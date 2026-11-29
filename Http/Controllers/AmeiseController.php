@@ -12,6 +12,7 @@ use Modules\AmeiseModule\Http\Controllers\Concerns\ChecksConversationAccess;
 use Modules\AmeiseModule\Services\TokenService;
 use Modules\AmeiseModule\Services\CrmApiClient;
 use Modules\AmeiseModule\Services\ConversationArchiver;
+use Modules\AmeiseModule\Services\ConversationLock;
 use Modules\AmeiseModule\Entities\CrmArchive;
 use Modules\AmeiseModule\Entities\CrmArchiveThread;
 use Modules\AmeiseModule\Entities\CrmArchiveEntry;
@@ -89,128 +90,149 @@ class AmeiseController extends Controller
                     return response()->json(['status' => false, 'message' => __('Konversation nicht gefunden.')]);
                 }
 
-                $crm_archive = CrmArchive::where(
-                    ['conversation_id' => $conversation->id,
-                    'crm_user_id' => $inputs['customer_id']
-                    ])->first();
-
-                $crm_user_id = $inputs['customer_id'];
-                $contracts = json_decode($inputs['contracts'] ?? '', true);
-                $divisions = json_decode($inputs['divisions_data'] ?? '', true);
-                $scanOnly = $this->archiver->isScanOnly($conversation);
-
-                // Erst archivieren, dann speichern: die Zuordnung darf in FreeScout
-                // nur entstehen, wenn die Archivierung in der Ameise geklappt hat.
-                $allArchived = true;
-                $archivedThreadIds = [];
-                $excludedSenders = [];
-                foreach($conversation->threads as $thread) {
-                    if ($crm_archive) {
-                        $isArchiveThread = CrmArchiveThread::where('crm_archive_id', $crm_archive->id)->where('thread_id',$thread->id)->first();
-                        if ($isArchiveThread) {
-                            continue;
-                        }
-                    }
-                    if (!$this->archiver->shouldArchiveThread($conversation, $thread)) {
-                        continue;
-                    }
-                    // Absender, die in den Einstellungen ausgeschlossen sind,
-                    // werden nicht archiviert.
-                    $excludedSender = $this->archiver->getExcludedSender($conversation, $thread);
-                    if ($excludedSender !== null) {
-                        $excludedSenders[$excludedSender] = $excludedSender;
-                        continue;
-                    }
-                    $conversation_data = $this->archiver->createConversationData($conversation, $crm_user_id, $contracts, $divisions, $thread);
-                    $archived = $scanOnly ? true : $this->apiClient->archiveConversation($conversation_data);
-                    if ($archived && !$scanOnly) {
-                        $this->archiver->getRecorder()->recordThread(
-                            $conversation,
-                            $thread,
-                            $conversation_data,
-                            $this->apiClient->getLastArchiveEntryId(),
-                            auth()->user()->id,
-                            auth()->user()->timezone,
-                            $crm_archive ? $crm_archive->id : null
-                        );
-                    }
-                    $attachmentsArchived = $archived ? $this->archiver->archiveConversationWithAttachments($thread, $conversation_data, null, $crm_archive ? $crm_archive->id : null) : false;
-                    if($archived && (!$scanOnly || $attachmentsArchived)) {
-                        $archivedThreadIds[] = $thread->id;
-                    } else {
-                        $allArchived = false;
-                    }
-                }
-
-                // Nichts konnte archiviert werden: weder eine neue Zuordnung anlegen
-                // noch eine bestehende Zuordnung überschreiben.
-                if (!$allArchived && empty($archivedThreadIds)) {
-                    \Helper::log(
-                        'conversation_archive',
-                        'Zuordnung nicht gespeichert, da die Archivierung fehlgeschlagen ist (conversation_id: '
-                            . $conversation->id . ', crm_user_id: ' . $crm_user_id . ').'
-                    );
-
+                // Unter der Sperre der Konversation, damit ein gleichzeitig
+                // laufender Cron-Job oder Hook dieselben Threads nicht ein
+                // zweites Mal in die Ameise schreibt.
+                $result = ConversationLock::run($conversation->id, function () use ($conversation, $inputs) {
+                    return $this->archiveFromDialog($conversation, $inputs);
+                }, 15);
+                if ($result === false) {
                     return response()->json([
                         'status' => false,
-                        'message' => __('Die Archivierung in der Ameise ist fehlgeschlagen. Die Zuordnung wurde nicht gespeichert.'),
+                        'message' => __('Die Konversation wird gerade archiviert. Bitte in einem Moment erneut versuchen.'),
                     ]);
                 }
 
-                // Es gab nur ausgeschlossene Absender: nichts archivieren, nichts
-                // zuordnen - der Benutzer bekommt eine Mitteilung.
-                if (empty($archivedThreadIds) && !empty($excludedSenders)) {
-                    \Helper::log(
-                        'conversation_archive',
-                        'Archivierung übersprungen, da die Absenderadresse ausgeschlossen ist ('
-                            . implode(', ', $excludedSenders) . ', conversation_id: ' . $conversation->id . ').'
-                    );
-
-                    return response()->json([
-                        'status' => false,
-                        'notice' => __(
-                            'Die Archivierung wurde übersprungen: Die Absenderadresse :sender ist in den Ameise-Einstellungen von der Archivierung ausgeschlossen.',
-                            ['sender' => implode(', ', $excludedSenders)]
-                        ),
-                    ]);
-                }
-
-                if(!$crm_archive) {
-                    $crm_archive = new CrmArchive();
-                    $crm_archive->crm_user_id = $crm_user_id;
-                    $crm_archive->conversation_id = $conversation->id;
-                    $crm_archive->archived_by = auth()->user()->id;
-                }
-                $crm_archive->crm_user = $inputs['crm_user_data'] ?? null;
-                $crm_archive->contracts = $inputs['contracts'] ?? null;
-                $crm_archive->divisions = $inputs['divisions_data'] ?? null;
-                $crm_archive->save();
-
-                // Beim ersten Archivieren entsteht die Zuordnung erst hier.
-                $this->archiver->getRecorder()->linkArchive($conversation->id, $crm_user_id, $crm_archive->id);
-
-                foreach ($archivedThreadIds as $archivedThreadId) {
-                    CrmArchiveThread::create(['crm_archive_id' => $crm_archive->id,'thread_id' => $archivedThreadId,'conversation_id'=> $conversation->id ]);
-                }
-
-                $response = ['status' => $allArchived];
-                if (!$allArchived) {
-                    // Teilerfolg: die bereits archivierten Threads bleiben zugeordnet.
-                    $response['message'] = __('Nicht alle Nachrichten konnten in der Ameise archiviert werden.');
-                }
-                if (!empty($excludedSenders)) {
-                    // Einzelne Nachrichten wurden wegen des Absenders übersprungen.
-                    $response['notice'] = __(
-                        'Nicht alle Nachrichten wurden archiviert: Die Absenderadresse :sender ist in den Ameise-Einstellungen von der Archivierung ausgeschlossen.',
-                        ['sender' => implode(', ', $excludedSenders)]
-                    );
-                }
-
-                return response()->json($response);
-                break;
+                return $result;
 
         }
 
+    }
+
+    /**
+     * Archiviert die Konversation aus dem Dialog heraus. Läuft unter
+     * ConversationLock (siehe ajax()).
+     */
+    private function archiveFromDialog(Conversation $conversation, array $inputs)
+    {
+        $crm_archive = CrmArchive::where(
+            ['conversation_id' => $conversation->id,
+            'crm_user_id' => $inputs['customer_id']
+            ])->first();
+
+        $crm_user_id = $inputs['customer_id'];
+        $contracts = json_decode($inputs['contracts'] ?? '', true);
+        $divisions = json_decode($inputs['divisions_data'] ?? '', true);
+        $scanOnly = $this->archiver->isScanOnly($conversation);
+
+        // Erst archivieren, dann speichern: die Zuordnung darf in FreeScout
+        // nur entstehen, wenn die Archivierung in der Ameise geklappt hat.
+        $allArchived = true;
+        $archivedThreadIds = [];
+        $excludedSenders = [];
+        foreach($conversation->threads as $thread) {
+            if ($crm_archive) {
+                $isArchiveThread = CrmArchiveThread::where('crm_archive_id', $crm_archive->id)->where('thread_id',$thread->id)->first();
+                if ($isArchiveThread) {
+                    continue;
+                }
+            }
+            if (!$this->archiver->shouldArchiveThread($conversation, $thread)) {
+                continue;
+            }
+            // Absender, die in den Einstellungen ausgeschlossen sind,
+            // werden nicht archiviert.
+            $excludedSender = $this->archiver->getExcludedSender($conversation, $thread);
+            if ($excludedSender !== null) {
+                $excludedSenders[$excludedSender] = $excludedSender;
+                continue;
+            }
+            $conversation_data = $this->archiver->createConversationData($conversation, $crm_user_id, $contracts, $divisions, $thread);
+            $archived = $scanOnly ? true : $this->apiClient->archiveConversation($conversation_data);
+            if ($archived && !$scanOnly) {
+                $this->archiver->getRecorder()->recordThread(
+                    $conversation,
+                    $thread,
+                    $conversation_data,
+                    $this->apiClient->getLastArchiveEntryId(),
+                    auth()->user()->id,
+                    auth()->user()->timezone,
+                    $crm_archive ? $crm_archive->id : null
+                );
+            }
+            $attachmentsArchived = $archived ? $this->archiver->archiveConversationWithAttachments($thread, $conversation_data, null, $crm_archive ? $crm_archive->id : null) : false;
+            if($archived && (!$scanOnly || $attachmentsArchived)) {
+                $archivedThreadIds[] = $thread->id;
+            } else {
+                $allArchived = false;
+            }
+        }
+
+        // Nichts konnte archiviert werden: weder eine neue Zuordnung anlegen
+        // noch eine bestehende Zuordnung überschreiben.
+        if (!$allArchived && empty($archivedThreadIds)) {
+            \Helper::log(
+                'conversation_archive',
+                'Zuordnung nicht gespeichert, da die Archivierung fehlgeschlagen ist (conversation_id: '
+                    . $conversation->id . ', crm_user_id: ' . $crm_user_id . ').'
+            );
+
+            return response()->json([
+                'status' => false,
+                'message' => __('Die Archivierung in der Ameise ist fehlgeschlagen. Die Zuordnung wurde nicht gespeichert.'),
+            ]);
+        }
+
+        // Es gab nur ausgeschlossene Absender: nichts archivieren, nichts
+        // zuordnen - der Benutzer bekommt eine Mitteilung.
+        if (empty($archivedThreadIds) && !empty($excludedSenders)) {
+            \Helper::log(
+                'conversation_archive',
+                'Archivierung übersprungen, da die Absenderadresse ausgeschlossen ist ('
+                    . implode(', ', $excludedSenders) . ', conversation_id: ' . $conversation->id . ').'
+            );
+
+            return response()->json([
+                'status' => false,
+                'notice' => __(
+                    'Die Archivierung wurde übersprungen: Die Absenderadresse :sender ist in den Ameise-Einstellungen von der Archivierung ausgeschlossen.',
+                    ['sender' => implode(', ', $excludedSenders)]
+                ),
+            ]);
+        }
+
+        if(!$crm_archive) {
+            $crm_archive = new CrmArchive();
+            $crm_archive->crm_user_id = $crm_user_id;
+            $crm_archive->conversation_id = $conversation->id;
+            $crm_archive->archived_by = auth()->user()->id;
+        }
+        $crm_archive->crm_user = $inputs['crm_user_data'] ?? null;
+        $crm_archive->contracts = $inputs['contracts'] ?? null;
+        $crm_archive->divisions = $inputs['divisions_data'] ?? null;
+        $crm_archive->save();
+
+        // Beim ersten Archivieren entsteht die Zuordnung erst hier.
+        $this->archiver->getRecorder()->linkArchive($conversation->id, $crm_user_id, $crm_archive->id);
+
+        foreach ($archivedThreadIds as $archivedThreadId) {
+            CrmArchiveThread::create(['crm_archive_id' => $crm_archive->id,'thread_id' => $archivedThreadId,'conversation_id'=> $conversation->id ]);
+        }
+
+        $response = ['status' => $allArchived];
+        if (!$allArchived) {
+            // Teilerfolg: die bereits archivierten Threads bleiben zugeordnet.
+            $response['message'] = __('Nicht alle Nachrichten konnten in der Ameise archiviert werden.');
+        }
+        if (!empty($excludedSenders)) {
+            // Einzelne Nachrichten wurden wegen des Absenders übersprungen.
+            $response['notice'] = __(
+                'Nicht alle Nachrichten wurden archiviert: Die Absenderadresse :sender ist in den Ameise-Einstellungen von der Archivierung ausgeschlossen.',
+                ['sender' => implode(', ', $excludedSenders)]
+            );
+        }
+
+        return response()->json($response);
     }
 
     public function getContracts($id)
