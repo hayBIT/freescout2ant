@@ -5,6 +5,7 @@ namespace Modules\AmeiseModule\Http\Controllers;
 use App\Conversation;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
+use Modules\AmeiseModule\Http\Controllers\Concerns\ChecksConversationAccess;
 use Modules\AmeiseModule\Entities\CrmArchiveEntry;
 use Modules\AmeiseModule\Services\ArchiveApiClient;
 use Modules\AmeiseModule\Services\ArchiveEntryEditor;
@@ -19,6 +20,8 @@ use Modules\AmeiseModule\Services\TokenService;
  */
 class ArchiveEntryController extends Controller
 {
+    use ChecksConversationAccess;
+
     protected $tokenService;
     protected $editor;
 
@@ -165,7 +168,7 @@ class ArchiveEntryController extends Controller
     private function bulkRelations(Request $request)
     {
         $conversation = Conversation::find($request->input('conversation_id'));
-        if (!$conversation || !$this->mayEdit($conversation)) {
+        if (!$conversation || !$this->mayAccessConversation($conversation)) {
             return response()->json(['status' => false, 'message' => __('Konversation nicht gefunden.')]);
         }
 
@@ -194,7 +197,7 @@ class ArchiveEntryController extends Controller
     private function resolveConversation(Request $request)
     {
         $conversation = Conversation::find($request->input('conversation_id'));
-        if (!$conversation || !$this->mayEdit($conversation)) {
+        if (!$conversation || !$this->mayAccessConversation($conversation)) {
             return response()->json(['status' => false]);
         }
 
@@ -443,26 +446,7 @@ class ArchiveEntryController extends Controller
 
         $conversation = Conversation::find($entry->conversation_id);
 
-        return $conversation && $this->mayEdit($conversation) ? $entry : null;
-    }
-
-    /**
-     * Bearbeiten darf, wer die Konversation sehen darf.
-     */
-    private function mayEdit(Conversation $conversation): bool
-    {
-        $user = auth()->user();
-        if (!$user) {
-            return false;
-        }
-
-        if (method_exists($user, 'can') && $user->can('view', $conversation)) {
-            return true;
-        }
-
-        return method_exists($user, 'hasAccessToMailbox')
-            ? $user->hasAccessToMailbox($conversation->mailbox_id)
-            : false;
+        return $conversation && $this->mayAccessConversation($conversation) ? $entry : null;
     }
 
     private function isConnected(): bool

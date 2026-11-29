@@ -9,6 +9,12 @@ class TokenService
 {
     private const TOKEN_EXPIRY_SAFETY_BUFFER = 120;
 
+    /**
+     * Session-Schlüssel des OAuth-`state`. Er bindet den Rücksprung an die
+     * Session, die die Anmeldung gestartet hat (Schutz vor Login-CSRF).
+     */
+    public const STATE_SESSION_KEY = 'ameise_oauth_state';
+
     private $fileName = '_ant.txt';
     private $access_token;
     private $refresh_token;
@@ -36,7 +42,32 @@ class TokenService
 
     public function getAuthUrl()
     {
-        return $this->url . '/oauth2/auth?response_type=code&client_id=' . $this->clientId . '&redirect_uri=' . $this->redirectUrl . '&scope=' . $this->scope . '&state=' . config('ameisemodule.ameise_state');
+        return $this->url . '/oauth2/auth?response_type=code&client_id=' . $this->clientId . '&redirect_uri=' . $this->redirectUrl . '&scope=' . $this->scope . '&state=' . $this->oauthState();
+    }
+
+    /**
+     * Zufälliger `state` je Session. Er bleibt bis zum nächsten Rücksprung
+     * gleich, damit mehrere offene Tabs dieselbe gültige Anmelde-URL zeigen;
+     * der Rücksprung verbraucht ihn (siehe AmeiseModuleController::auth()).
+     *
+     * Ohne Session (Cron, Queue) wird die URL nie im Browser aufgerufen; dort
+     * genügt ein Wegwerfwert, den der Rücksprung ohnehin ablehnt.
+     */
+    private function oauthState(): string
+    {
+        $request = app()->runningInConsole() ? null : request();
+        if (!$request || !$request->hasSession()) {
+            return bin2hex(random_bytes(16));
+        }
+
+        $session = $request->session();
+        $state = $session->get(self::STATE_SESSION_KEY);
+        if (!is_string($state) || strlen($state) < 32) {
+            $state = bin2hex(random_bytes(16));
+            $session->put(self::STATE_SESSION_KEY, $state);
+        }
+
+        return $state;
     }
 
     public function getAccessToken()
