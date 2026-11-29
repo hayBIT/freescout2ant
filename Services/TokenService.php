@@ -10,6 +10,13 @@ class TokenService
     private const TOKEN_EXPIRY_SAFETY_BUFFER = 120;
 
     /**
+     * Obergrenze für Anfragen an den Auth-Server. Ein Refresh läuft unter einer
+     * Sperre; ohne Timeout könnte ein hängender Aufruf alle anderen Prozesse
+     * desselben Benutzers blockieren.
+     */
+    private const AUTH_REQUEST_TIMEOUT = 20;
+
+    /**
      * Session-Schlüssel des OAuth-`state`. Er bindet den Rücksprung an die
      * Session, die die Anmeldung gestartet hat (Schutz vor Login-CSRF).
      */
@@ -97,13 +104,12 @@ class TokenService
                 $this->userInfo();
             }
             if ($this->dateTimePassed($tokens->expires_in, self::TOKEN_EXPIRY_SAFETY_BUFFER)) {
-                $this->refresh_token = $tokens->refresh_token ?? '';
                 $this->ameiseLogStatus && \Helper::log('token_end_point', 'Access token is expired or about to expire. Refreshing token.');
-                $result = $this->createTokenFile();
+                $result = $this->refreshWithLock();
                 if (isset($result)) {
                     return $result;
                 }
-                $tokens = json_decode(file_get_contents(storage_path($this->file)));
+                $tokens = $this->readTokens();
                 $this->access_token = $tokens->access_token ?? '';
             }
             $this->ameiseLogStatus && \Helper::log(
@@ -114,6 +120,79 @@ class TokenService
         } catch (\Exception $e) {
             $this->ameiseLogStatus && \Helper::logException($e, 'token_end_point');
         }
+    }
+
+    /**
+     * Erneuert das Token unter einer Sperre je Benutzer.
+     *
+     * Oberfläche, Cron-Jobs und Queue-Worker greifen gleichzeitig auf dieselbe
+     * Token-Datei zu. Ohne Sperre refreshen zwei Prozesse mit demselben
+     * Refresh-Token; rotiert der Auth-Server die Refresh-Tokens, erhält der
+     * zweite `invalid_grant` — und der Benutzer würde getrennt. Deshalb liest
+     * der Prozess, der die Sperre bekommt, die Datei erneut: Hat ein anderer
+     * Prozess inzwischen erneuert, wird dessen Token übernommen.
+     */
+    private function refreshWithLock()
+    {
+        $lock = @fopen(storage_path($this->file . '.lock'), 'c');
+        if ($lock) {
+            flock($lock, LOCK_EX);
+        }
+
+        try {
+            $tokens = $this->readTokens();
+            if ($tokens && !empty($tokens->access_token) && !empty($tokens->expires_in)
+                && !$this->dateTimePassed($tokens->expires_in, self::TOKEN_EXPIRY_SAFETY_BUFFER)
+            ) {
+                $this->ameiseLogStatus && \Helper::log('token_end_point', 'Token was refreshed by another process meanwhile.');
+                $this->access_token = $tokens->access_token;
+
+                return null;
+            }
+
+            $this->refresh_token = $tokens->refresh_token ?? '';
+
+            return $this->createTokenFile();
+        } finally {
+            if ($lock) {
+                flock($lock, LOCK_UN);
+                fclose($lock);
+            }
+        }
+    }
+
+    private function readTokens()
+    {
+        $path = storage_path($this->file);
+        if (!file_exists($path)) {
+            return null;
+        }
+
+        return json_decode((string) file_get_contents($path));
+    }
+
+    /**
+     * Schreibt die Token-Datei atomar: erst in eine temporäre Datei, dann per
+     * rename() an ihren Platz. Ein gleichzeitig lesender Prozess sieht so nie
+     * eine halb geschriebene oder leere Datei, die er für ungültig hielte.
+     */
+    private function writeTokens($data): bool
+    {
+        $path = storage_path($this->file);
+        $tmp = $path . '.' . bin2hex(random_bytes(6)) . '.tmp';
+
+        if (file_put_contents($tmp, json_encode($data)) === false) {
+            @unlink($tmp);
+
+            return false;
+        }
+        if (!@rename($tmp, $path)) {
+            @unlink($tmp);
+
+            return false;
+        }
+
+        return true;
     }
 
     public function disconnectAmeise()
@@ -161,6 +240,7 @@ class TokenService
             }
             $this->ameiseLogStatus && \Helper::log('token_generate', 'Sending a token request to ' . $this->url . '/oauth2/token');
             $response = $client->post($this->url . '/oauth2/token', [
+                'timeout' => self::AUTH_REQUEST_TIMEOUT,
                 'headers' => $headers,
                 'form_params' => $requestData,
             ]);
@@ -172,9 +252,7 @@ class TokenService
                 }
                 $this->access_token = $responseData['access_token'];
                 $responseData['ma'] = '';
-                $fp = fopen($filePath, 'w');
-                fwrite($fp, json_encode($responseData));
-                fclose($fp);
+                $this->writeTokens($responseData);
                 $this->ameiseLogStatus && \Helper::log('token_generate', 'Token file created successfully.');
                 $this->userInfo();
             } else {
@@ -203,6 +281,7 @@ class TokenService
             );
             $client = new Client();
             $response = $client->get($this->url . '/userinfo', [
+                'timeout' => self::AUTH_REQUEST_TIMEOUT,
                 'headers' => [
                     'Authorization' => 'Bearer ' . $this->access_token,
                     'Content-Type' => 'application/json',
@@ -212,9 +291,7 @@ class TokenService
             if ($response->getStatusCode() === 200) {
                 $responseData = json_decode($response->getBody(), true);
                 $tokens->ma = $responseData['sub'];
-                $fp = fopen(storage_path($this->file), 'w');
-                fwrite($fp, json_encode($tokens));
-                fclose($fp);
+                $this->writeTokens($tokens);
             } elseif ($response->getStatusCode() === 401) {
                 $this->disconnectAmeise();
             } else {
