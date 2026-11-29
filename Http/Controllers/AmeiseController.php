@@ -8,6 +8,7 @@ use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Routing\Controller;
+use Modules\AmeiseModule\Http\Controllers\Concerns\ChecksConversationAccess;
 use Modules\AmeiseModule\Services\TokenService;
 use Modules\AmeiseModule\Services\CrmApiClient;
 use Modules\AmeiseModule\Services\ConversationArchiver;
@@ -17,6 +18,8 @@ use Modules\AmeiseModule\Entities\CrmArchiveEntry;
 
 class AmeiseController extends Controller
 {
+    use ChecksConversationAccess;
+
     protected $tokenService;
     protected $apiClient;
     protected $archiver;
@@ -78,13 +81,16 @@ class AmeiseController extends Controller
                 return response()->json(['contracts' => $groupedData, 'divisions' => $divisionResponse]);
                 break;
             case 'crm_conversation_archive':
-                $conversation = Conversation::with('threads.all_attachments')->find($inputs['conversation_id']);
+                $conversation = $this->findAccessibleConversation(
+                    $inputs['conversation_id'] ?? null,
+                    ['threads.all_attachments']
+                );
                 if (!$conversation) {
                     return response()->json(['status' => false, 'message' => __('Konversation nicht gefunden.')]);
                 }
 
                 $crm_archive = CrmArchive::where(
-                    ['conversation_id' => $inputs['conversation_id'],
+                    ['conversation_id' => $conversation->id,
                     'crm_user_id' => $inputs['customer_id']
                     ])->first();
 
@@ -172,7 +178,7 @@ class AmeiseController extends Controller
                 if(!$crm_archive) {
                     $crm_archive = new CrmArchive();
                     $crm_archive->crm_user_id = $crm_user_id;
-                    $crm_archive->conversation_id = $inputs['conversation_id'];
+                    $crm_archive->conversation_id = $conversation->id;
                     $crm_archive->archived_by = auth()->user()->id;
                 }
                 $crm_archive->crm_user = $inputs['crm_user_data'] ?? null;
@@ -209,7 +215,7 @@ class AmeiseController extends Controller
 
     public function getContracts($id)
     {
-        if(!Conversation::find($id)) {
+        if (!$this->findAccessibleConversation($id)) {
             return '';
         }
         $archives = CrmArchive::where('conversation_id', $id)->orderBy('id', 'DESC')->get();
@@ -247,8 +253,9 @@ class AmeiseController extends Controller
     {
         $response = [];
         if (!empty($inputs['search_by_mail']) && !empty($inputs['conversation_id'])) {
-            $conversation = Conversation::with('threads')->find($inputs['conversation_id']);
-            if (!empty($conversation->customer_email)) {
+            // Fremde Konversation: keine Suche über deren Adresse und Inhalt.
+            $conversation = $this->findAccessibleConversation($inputs['conversation_id'], ['threads']);
+            if ($conversation && !empty($conversation->customer_email)) {
                 $response = $this->apiClient->fetchUserByEmail($conversation->customer_email);
                 if (isset($response['error']) && isset($response['url'])) {
                     return response()->json(['error' => 'Redirect', 'url' => $response['url']]);
