@@ -12,8 +12,9 @@ namespace App {
         const TYPE_NOTE = 3;
         const TYPE_LINEITEM = 4;
 
-        const STATE_PUBLISHED = 1;
-        const STATE_DRAFT = 2;
+        // Werte wie in FreeScout (app/Thread.php).
+        const STATE_DRAFT = 1;
+        const STATE_PUBLISHED = 2;
 
         protected $guarded = [];
         public $timestamps = false;

@@ -98,7 +98,10 @@ class ConversationArchiver
             return false;
         }
 
-        if ($thread->type !== Thread::TYPE_NOTE) {
+        // FreeScout castet `type` nicht: Unter PHP < 8.1 kommt der Wert als
+        // String aus der Datenbank, ein strikter Vergleich ließe dann jede
+        // Notiz durch — auch in E-Mail-Konversationen.
+        if ((int) $thread->type !== Thread::TYPE_NOTE) {
             return true;
         }
 

@@ -41,3 +41,13 @@ jobs:
       - name: PHPUnit
         working-directory: tests
         run: vendor/bin/phpunit
+
+      # Ab PHP 8.1 liefert PDO Ganzzahlen, davor Strings — FreeScout castet
+      # die meisten Spalten nicht. Auf neueren Versionen deshalb zusätzlich mit
+      # String-Werten, damit strikte Vergleiche nicht nur auf 7.4 auffallen.
+      - name: PHPUnit (Datenbankwerte als Strings)
+        if: matrix.php != '7.4'
+        working-directory: tests
+        env:
+          AMEISE_TEST_STRINGIFY: '1'
+        run: vendor/bin/phpunit

@@ -36,7 +36,13 @@ abstract class TestCase extends BaseTestCase
         TestEnvironment::$app = $app;
 
         $this->db = new Capsule($app);
-        $this->db->addConnection(['driver' => 'sqlite', 'database' => ':memory:']);
+        // AMEISE_TEST_STRINGIFY=1 liefert Zahlen als Strings — so wie PDO unter
+        // PHP 7.x/8.0 (und damit FreeScout dort). Ab PHP 8.1 kommen Ganzzahlen.
+        $this->db->addConnection([
+            'driver' => 'sqlite',
+            'database' => ':memory:',
+            'options' => getenv('AMEISE_TEST_STRINGIFY') ? [\PDO::ATTR_STRINGIFY_FETCHES => true] : [],
+        ]);
         $this->db->setAsGlobal();
         $this->db->bootEloquent();
         $app->instance('db', $this->db->getDatabaseManager());
@@ -79,7 +85,7 @@ abstract class TestCase extends BaseTestCase
             $table->increments('id');
             $table->integer('conversation_id');
             $table->integer('type');
-            $table->integer('state')->default(1);
+            $table->integer('state')->default(\App\Thread::STATE_PUBLISHED);
             $table->string('from')->nullable();
         });
 

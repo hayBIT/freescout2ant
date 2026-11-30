@@ -44,12 +44,12 @@ class ConversationAccessTest extends TestCase
 
             public function can($ability, $conversation)
             {
-                return $this->policy && $ability === 'view' && in_array($conversation->mailbox_id, $this->mailboxes, true);
+                return $this->policy && $ability === 'view' && in_array((int) $conversation->mailbox_id, $this->mailboxes, true);
             }
 
             public function hasAccessToMailbox($mailboxId)
             {
-                return in_array($mailboxId, $this->mailboxes, true);
+                return in_array((int) $mailboxId, $this->mailboxes, true);
             }
         };
     }
