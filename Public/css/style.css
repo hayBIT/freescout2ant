@@ -282,3 +282,53 @@ span.loading-icon {
 .ameise-entries-actions a {
     font-size: 12px;
 }
+
+/* Kundenvorschlag in der Seitenleiste (partials/suggestion) */
+.ameise-suggestion-count {
+    font-weight: normal;
+    color: #72808a;
+}
+.ameise-suggestion-name {
+    display: block;
+    font-size: 14px;
+}
+.ameise-suggestion-meta {
+    color: #72808a;
+    font-size: 12px;
+}
+.ameise-suggestion-reasons {
+    margin: 4px 0 2px;
+}
+.ameise-suggestion-reason {
+    display: inline-block;
+    font-size: 11px;
+    color: #72808a;
+    border: 1px solid #dbe1e6;
+    border-radius: 10px;
+    padding: 0 7px;
+    margin: 0 4px 4px 0;
+}
+.ameise-suggestion-choice {
+    display: flex;
+    gap: 8px;
+    font-weight: normal;
+    padding: 6px 0;
+    margin: 0;
+    border-bottom: 1px dashed #dbe1e6;
+}
+.ameise-suggestion-choice input {
+    margin-top: 3px;
+}
+.ameise-suggestion-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+}
+.ameise-suggestion-alert {
+    margin: 8px 0 0;
+    padding: 6px 10px;
+}
+#contracts-list > .ameise-suggestion-alert {
+    margin: 0 0 8px;
+}

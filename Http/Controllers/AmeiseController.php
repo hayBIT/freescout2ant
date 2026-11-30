@@ -8,11 +8,13 @@ use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Routing\Controller;
+use Illuminate\Support\Facades\Cache;
 use Modules\AmeiseModule\Http\Controllers\Concerns\ChecksConversationAccess;
 use Modules\AmeiseModule\Services\TokenService;
 use Modules\AmeiseModule\Services\CrmApiClient;
 use Modules\AmeiseModule\Services\ConversationArchiver;
 use Modules\AmeiseModule\Services\ConversationLock;
+use Modules\AmeiseModule\Services\CustomerSuggestion;
 use Modules\AmeiseModule\Entities\CrmArchive;
 use Modules\AmeiseModule\Entities\CrmArchiveThread;
 use Modules\AmeiseModule\Entities\CrmArchiveEntry;
@@ -81,6 +83,9 @@ class AmeiseController extends Controller
                 });
                 return response()->json(['contracts' => $groupedData, 'divisions' => $divisionResponse]);
                 break;
+            case 'crm_suggest':
+                return $this->suggestCustomers($inputs);
+
             case 'crm_conversation_archive':
                 $conversation = $this->findAccessibleConversation(
                     $inputs['conversation_id'] ?? null,
@@ -275,8 +280,14 @@ class AmeiseController extends Controller
             return '';
         }
         $archives = CrmArchive::where('conversation_id', $id)->orderBy('id', 'DESC')->get();
-        if(!$archives) {
-            return false;
+        if ($archives->isEmpty()) {
+            // Noch keinem Kunden zugeordnet: Platz für den Kundenvorschlag,
+            // der Treffer selbst wird per crm_suggest nachgeladen.
+            if (CustomerSuggestion::isEnabled() && TokenService::isConnected(auth()->user()->id)) {
+                return view('ameise::partials.suggestion', ['conversationId' => (int) $id])->render();
+            }
+
+            return '';
         }
 
         // Die Einträge kommen aus dem lokalen Spiegel — die Seitenleiste
@@ -311,25 +322,9 @@ class AmeiseController extends Controller
         if (!empty($inputs['search_by_mail']) && !empty($inputs['conversation_id'])) {
             // Fremde Konversation: keine Suche über deren Adresse und Inhalt.
             $conversation = $this->findAccessibleConversation($inputs['conversation_id'], ['threads']);
-            if ($conversation && !empty($conversation->customer_email)) {
-                $response = $this->apiClient->fetchUserByEmail($conversation->customer_email);
-                if (isset($response['error']) && isset($response['url'])) {
-                    return response()->json(['error' => 'Redirect', 'url' => $response['url']]);
-                }
-            }
             if ($conversation) {
-                $customerNumbers = $this->extractCustomerNumbersFromConversation($conversation);
-                foreach ($customerNumbers as $customerNumber) {
-                    $customerResponse = $this->apiClient->fetchUserByIdOrName($customerNumber);
-                    if (isset($customerResponse['error']) && isset($customerResponse['url'])) {
-                        return response()->json(['error' => 'Redirect', 'url' => $customerResponse['url']]);
-                    }
-                    if (!empty($customerResponse)) {
-                        $response = array_merge($response, $customerResponse);
-                    }
-                }
+                $response = $this->findConversationCustomers($conversation);
             }
-            $response = $this->uniqueCrmUsersById($response);
         }
 
         if (empty($response)) {
@@ -344,33 +339,101 @@ class AmeiseController extends Controller
         if (isset($response['error']) && isset($response['url'])) {
             return response()->json(['error' => 'Redirect', 'url' => $response['url']]);
         }
+        $result['crmUsers'] = $this->mapCrmUsers($response);
+        return response()->json($result);
+    }
+
+    /**
+     * Kunden zur Konversation: über die E-Mail-Adresse des Kunden und über
+     * Kundennummern in Betreff und Text.
+     *
+     * @return array Kundendatensätze mit 'reasons', oder die Redirect-Antwort
+     *               der API, wenn die Verbindung erneuert werden muss.
+     */
+    private function findConversationCustomers(Conversation $conversation)
+    {
+        $groups = [];
+        if (!empty($conversation->customer_email)) {
+            $response = $this->apiClient->fetchUserByEmail($conversation->customer_email);
+            if (isset($response['error']) && isset($response['url'])) {
+                return $response;
+            }
+            $groups[CustomerSuggestion::REASON_EMAIL][] = $response;
+        }
+        foreach ($this->extractCustomerNumbersFromConversation($conversation) as $customerNumber) {
+            $response = $this->apiClient->fetchUserByIdOrName($customerNumber);
+            if (isset($response['error']) && isset($response['url'])) {
+                return $response;
+            }
+            $groups[CustomerSuggestion::REASON_NUMBER][] = $response;
+        }
+
+        return CustomerSuggestion::merge($groups);
+    }
+
+    /**
+     * Kundenvorschlag für die Seitenleiste. Ausgeblendet, sobald die
+     * Konversation zugeordnet ist oder ihr Absender von der Archivierung
+     * ausgeschlossen ist.
+     */
+    private function suggestCustomers(array $inputs)
+    {
+        $conversation = $this->findAccessibleConversation($inputs['conversation_id'] ?? null, ['threads']);
+        if (!$conversation
+            || !CustomerSuggestion::isEnabled()
+            || CrmArchive::where('conversation_id', $conversation->id)->exists()
+            || $this->archiver->getExcludedSender($conversation) !== null
+        ) {
+            return response()->json(['hidden' => true]);
+        }
+
+        $cacheKey = CustomerSuggestion::cacheKey(auth()->user()->id, $conversation->id);
+        $crmUsers = Cache::get($cacheKey);
+        if (!is_array($crmUsers)) {
+            $response = $this->findConversationCustomers($conversation);
+            if (isset($response['error']) && isset($response['url'])) {
+                return response()->json(['error' => 'Redirect', 'url' => $response['url']]);
+            }
+            $crmUsers = $this->mapCrmUsers($response);
+            Cache::put($cacheKey, $crmUsers, now()->addMinutes(CustomerSuggestion::CACHE_MINUTES));
+        }
+
+        return response()->json(['crmUsers' => $crmUsers]);
+    }
+
+    private function mapCrmUsers($response): array
+    {
         $crmUsers = [];
-        foreach($response as $data) {
-            $emails = $phone =  [];
+        foreach ((array) $response as $data) {
+            if (!is_array($data) || !isset($data['Id'])) {
+                continue;
+            }
+            $emails = $phone = [];
             $contactDetails = $this->apiClient->fetchUserDetail($data['Id'], 'kontaktdaten');
-            foreach ($contactDetails as $item) {
-                if ($item["Typ"] === "email") {
-                    $emails[] = $item["Value"];
-                } elseif($item['Typ'] == 'telefon') {
-                    $phone [] = $item['Value'];
+            foreach ((array) $contactDetails as $item) {
+                if (($item['Typ'] ?? null) === 'email') {
+                    $emails[] = $item['Value'];
+                } elseif (($item['Typ'] ?? null) === 'telefon') {
+                    $phone[] = $item['Value'];
                 }
             }
             $crmUsers[] = [
                 'id' => $data['Id'],
-                'text' => $data['Text'],
-                'id_name' => $data['Person']['Vorname'] . " " . $data['Person']['Nachname'] . "(" . $data['Id'] . ")",
-                'first_name' => $data['Person']['Vorname'],
-                'last_name'  => $data['Person']['Nachname'],
-                'address'    => $data['Hauptwohnsitz']['Strasse'],
-                'zip'        => $data['Hauptwohnsitz']['Postleitzahl'],
-                'city'       => $data['Hauptwohnsitz']['Ort'],
-                'country'    => $data['Hauptwohnsitz']['Land'],
-                'emails'     => $emails,
-                'phones'     => $phone,
+                'text' => $data['Text'] ?? '',
+                'id_name' => ($data['Person']['Vorname'] ?? '') . ' ' . ($data['Person']['Nachname'] ?? '') . '(' . $data['Id'] . ')',
+                'first_name' => $data['Person']['Vorname'] ?? '',
+                'last_name' => $data['Person']['Nachname'] ?? '',
+                'address' => $data['Hauptwohnsitz']['Strasse'] ?? '',
+                'zip' => $data['Hauptwohnsitz']['Postleitzahl'] ?? '',
+                'city' => $data['Hauptwohnsitz']['Ort'] ?? '',
+                'country' => $data['Hauptwohnsitz']['Land'] ?? '',
+                'emails' => $emails,
+                'phones' => $phone,
+                'reasons' => $data['reasons'] ?? [],
             ];
         }
-        $result['crmUsers'] = $crmUsers;
-        return response()->json($result);
+
+        return $crmUsers;
     }
 
     private function extractCustomerNumbersFromConversation($conversation)
@@ -419,18 +482,6 @@ class AmeiseController extends Controller
         }
 
         return [];
-    }
-
-    private function uniqueCrmUsersById(array $users)
-    {
-        $uniqueUsers = [];
-        foreach ($users as $user) {
-            if (isset($user['Id'])) {
-                $uniqueUsers[$user['Id']] = $user;
-            }
-        }
-
-        return array_values($uniqueUsers);
     }
 
     private function getFSUsers($inputs)

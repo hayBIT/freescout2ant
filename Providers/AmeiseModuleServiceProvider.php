@@ -216,6 +216,8 @@ class AmeiseModuleServiceProvider extends ServiceProvider
             // Wird als Option in der Datenbank gespeichert (mehrzeilig, deshalb
             // kein .env-Eintrag).
             $settings['ameise_excluded_senders'] = \Modules\AmeiseModule\Services\SenderExclusion::getRawSetting();
+            // Option in der Datenbank, Standard: an.
+            $settings['ameise_customer_suggestion'] = \Modules\AmeiseModule\Services\CustomerSuggestion::isEnabled() ? 1 : 0;
 
             return $settings;
         }, 20, 2);
