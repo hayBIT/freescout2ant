@@ -30,9 +30,11 @@ window.ameiseSuggestion = (function () {
 
     function init() {
         var box = $('#ameise-suggestion');
-        if (!box.length) {
+        // Nur einmal je Kasten: crm.js und der Beobachter unten rufen beide.
+        if (!box.length || box.data('ameise-init')) {
             return;
         }
+        box.data('ameise-init', true);
         var conversationId = box.data('conversation');
 
         $.ajax({
@@ -213,6 +215,19 @@ window.ameiseSuggestion = (function () {
             }
         }).fail(function () {
             restore();
+        });
+    }
+
+    // Startet von selbst, sobald die Seitenleiste den Kasten einfügt — auch
+    // wenn ein älteres crm.js aus dem Browser-Cache init() nicht aufruft.
+    if (window.MutationObserver) {
+        $(function () {
+            var target = document.getElementById('conv-layout-customer') || document.body;
+            new MutationObserver(function () {
+                if (document.getElementById('ameise-suggestion')) {
+                    init();
+                }
+            }).observe(target, { childList: true, subtree: true });
         });
     }
 
