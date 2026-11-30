@@ -9,6 +9,18 @@
 5. Activate the module via the Modules page in FreeScout.
 Log in to Ameise to connect.
 
+## Release erstellen
+
+Version in `module.json` anheben, committen und einen passenden Tag pushen:
+
+```
+git tag v1.1.0
+git push origin v1.1.0
+```
+
+Der Workflow `Release` prüft, dass Tag und `module.json` übereinstimmen, baut
+`AmeiseModule-v1.1.0.zip` (ohne `tests/` und `.github/`) und legt das Release an.
+
 ## Update instructions
 
 1. Download the latest module zip file via the releases card on the right.
@@ -202,6 +214,13 @@ ein übermäßiges Wachstum der `activity_logs`-Tabelle. Bei Bedarf können Sie 
 
 ## Attachment Handling
 Image attachments are automatically converted to PDF before being archived.
+
+Anhänge, die größer sind als **Einstellungen → Ameise → Max. Anhanggröße (MB)**
+(`AMEISE_MAX_ATTACHMENT_MB`, Standard 0 = keine Grenze), werden nicht übertragen.
+Unabhängig davon wird ein Anhang übersprungen, der nicht in den Arbeitsspeicher passt
+(etwa das Dreifache der Dateigröße muss unter `memory_limit` frei sein) — bisher brach
+ein solcher Anhang den ganzen Lauf ab. Die Nachricht selbst wird archiviert; der
+Archivierungsdialog nennt die übersprungenen Anhänge.
 
 ## Absender von der Archivierung ausschließen
 Unter *Einstellungen → Ameise → Ausgeschlossene Absender* können Absenderadressen

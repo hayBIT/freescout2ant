@@ -53,6 +53,18 @@
     </div>
 
     <div class="form-group">
+        <label for="ameise_max_attachment_mb" class="col-sm-2 control-label">{{ __('Max. Anhanggröße (MB)') }}</label>
+
+        <div class="col-sm-6">
+            <input class="form-control" id="ameise_max_attachment_mb" name="settings[ameise_max_attachment_mb]" type="number" min="0" step="1" value="{{ old('settings[ameise_max_attachment_mb]', $settings['ameise_max_attachment_mb']) }}" placeholder="0">
+            <p class="help-block">
+                {{ __('Größere Anhänge werden nicht in die Ameise übertragen; der Benutzer erhält beim Archivieren einen Hinweis. 0 = keine Grenze.') }}
+                {{ __('Anhänge, die nicht in den Arbeitsspeicher passen (PHP memory_limit), werden unabhängig davon übersprungen.') }}
+            </p>
+        </div>
+    </div>
+
+    <div class="form-group">
         <label for="ameise_excluded_senders" class="col-sm-2 control-label">{{ __('Ausgeschlossene Absender') }}</label>
 
         <div class="col-sm-6">

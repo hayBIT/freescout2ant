@@ -188,6 +188,7 @@ class AmeiseModuleServiceProvider extends ServiceProvider
             $settings['ameise_redirect_uri'] = route('crm.auth');
             $settings['ameise_archive_api_url'] = config('ameisemodule.ameise_archive_api_url');
             $settings['ameise_scope'] = config('ameisemodule.ameise_scope');
+            $settings['ameise_max_attachment_mb'] = config('ameisemodule.ameise_max_attachment_mb');
             // Wird als Option in der Datenbank gespeichert (mehrzeilig, deshalb
             // kein .env-Eintrag).
             $settings['ameise_excluded_senders'] = \Modules\AmeiseModule\Services\SenderExclusion::getRawSetting();
@@ -222,6 +223,9 @@ class AmeiseModuleServiceProvider extends ServiceProvider
                 ],
                 'ameise_log_status' => [
                     'env' => 'AMEISE_LOG_STATUS',
+                ],
+                'ameise_max_attachment_mb' => [
+                    'env' => 'AMEISE_MAX_ATTACHMENT_MB',
                 ],
             ];
 

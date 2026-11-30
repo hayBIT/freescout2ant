@@ -17,6 +17,9 @@ return [
     // Mehrere Adressen per Komma, Semikolon oder Zeilenumbruch trennen.
     // Die Einstellung im Ameise-Einstellungsmenü hat Vorrang vor diesem Wert.
     'ameise_excluded_senders' => env('AMEISE_EXCLUDED_SENDERS', ''),
+    // Obergrenze je Anhang in MB, 0 = keine. Unabhängig davon wird ein Anhang
+    // übersprungen, der nicht in den Arbeitsspeicher (memory_limit) passt.
+    'ameise_max_attachment_mb' => env('AMEISE_MAX_ATTACHMENT_MB', 0),
 
 ];
 
