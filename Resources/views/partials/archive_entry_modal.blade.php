@@ -166,6 +166,6 @@
 
 @section('javascripts')
     @parent
-    <script src="{{ Module::getPublicPath(AMEISE_MODULE) . '/js/archive_entries.js' }}" {!! \Helper::cspNonceAttr() !!}></script>
+    <script src="{{ \Modules\AmeiseModule\Services\Assets::url('js/archive_entries.js') }}" {!! \Helper::cspNonceAttr() !!}></script>
 @endsection
 @endif

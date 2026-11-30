@@ -71,7 +71,7 @@ class AmeiseModuleServiceProvider extends ServiceProvider
             if (!\Helper::isRoute('settings')) {
                 return;
             }
-            echo '<link href="' . asset(\Module::getPublicPath(AMEISE_MODULE) . '/css/settings.css')
+            echo '<link href="' . asset(\Modules\AmeiseModule\Services\Assets::url('css/settings.css'))
                 . '" rel="stylesheet" type="text/css">';
         });
 
