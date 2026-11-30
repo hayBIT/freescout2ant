@@ -76,6 +76,22 @@
         </div>
     </div>
 
+    <div class="form-group">
+        <label for="ameise_customer_suggestion" class="col-sm-2 control-label">{{ __('Kundenvorschlag') }}</label>
+
+        <div class="col-sm-6">
+            <div class="checkbox">
+                <label>
+                    {{-- Ohne Haken schickt der Browser nichts: der versteckte Wert speichert dann 0. --}}
+                    <input type="hidden" name="settings[ameise_customer_suggestion]" value="0">
+                    <input type="checkbox" id="ameise_customer_suggestion" name="settings[ameise_customer_suggestion]" value="1" @if (old('settings.ameise_customer_suggestion', $settings['ameise_customer_suggestion'])) checked @endif>
+                    {{ __('In nicht zugeordneten Konversationen den passenden Ameise-Kunden vorschlagen') }}
+                </label>
+            </div>
+            <p class="help-block">{{ __('Gesucht wird wie im Archivierungsdialog über die E-Mail-Adresse und Kundennummern im Text. Das kostet beim Öffnen einer nicht zugeordneten Konversation einige Abfragen an die Ameise; das Ergebnis gilt 10 Minuten.') }}</p>
+        </div>
+    </div>
+
     <div class="form-group margin-top margin-bottom">
         <div class="col-sm-6 col-sm-offset-2">
             <button type="submit" class="btn btn-primary">

@@ -180,6 +180,18 @@ Einträge ohne ermittelte UUID sind mit *nicht zugeordnet* gekennzeichnet und ha
 Stift-Symbol. Das Symbol ↻ in der Kopfzeile schlägt die Zuordnung für die geöffnete
 Konversation nach; beim ersten Öffnen geschieht das automatisch.
 
+## Kundenvorschlag in der Seitenleiste
+
+Ist eine Konversation noch keinem Ameise-Kunden zugeordnet, zeigt die Seitenleiste den Kasten „Ameise-Vorschlag“. Gesucht wird wie im Archivierungsdialog: über die E-Mail-Adresse des Kunden und über Kundennummern (`5xxxxxxxxx`) in Betreff und Text. Jeder Treffer nennt den Grund.
+
+- **Ein Treffer:** „Archivieren“ archiviert mit einem Klick, ohne Verträge und Sparten. Das entspricht dem Dialog, wenn dort nichts ausgewählt wird.
+- **Mehrere Treffer:** Zuerst einen Kunden auswählen. Das Modul wählt keinen automatisch aus.
+- **„Verträge wählen …“** öffnet den Dialog mit dem bereits gewählten Kunden.
+
+Archiviert wird über denselben Ablauf wie im Dialog, also mit Sperre, Absender-Ausschluss und Fehlversuchen. Der Kasten erscheint nicht, wenn der Benutzer nicht mit der Ameise verbunden ist oder der Absender ausgeschlossen ist.
+
+Das Suchergebnis wird pro Benutzer und Konversation 10 Minuten zwischengespeichert. Abschalten lässt sich der Vorschlag unter Einstellungen → Ameise → „Kundenvorschlag“.
+
 ## Archivstatus in der Konversationsliste
 
 Vor dem Betreff jeder Konversation, die einem Ameise-Kunden zugeordnet ist, steht ein

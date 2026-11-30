@@ -2,7 +2,7 @@
     "name": "Ameise Module",
     "alias": "ameisemodule",
     "description": "This module adds connectivity of Ameise CRM to Freescout.",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "detailsUrl": "https://github.com/hayBIT/freescout2ant",
     "author": "Neetu",
     "authorUrl": "",

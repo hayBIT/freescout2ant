@@ -69,7 +69,15 @@ $(document).ready(function() {
                 .catch(() => searchIcon.hide());
         }
 
-        loadSuggestionsByConversationEmail();
+        // Aus dem Kundenvorschlag der Seitenleiste: Kunde steht schon fest.
+        const preselect = window.ameiseModalPreselect;
+        window.ameiseModalPreselect = null;
+        if (preselect) {
+            input.value = preselect.text;
+            selectCustomer(preselect);
+        } else {
+            loadSuggestionsByConversationEmail();
+        }
 
         input.addEventListener('input', function () {
         searchIcon.show();
@@ -94,17 +102,23 @@ $(document).ready(function() {
             .catch(error => $('#result').text(ameiseT('An error occurred while fetching data.')));
         });
     
-        input.addEventListener('awesomplete-selectcomplete', function (e) {
-            const selectedValue = e.text.value;
+        function selectCustomer(selectedObject) {
             let ameise_base_url = $('#ameise_base_url').val();
-            const selectedObject = dataList.find(item => item.text === selectedValue);
             $('#contract-tag-dropdown, #division-tag-dropdown').empty();
             customer_id.val(selectedObject.id);
-            crm_button.show().text(selectedValue).
+            crm_button.show().text(selectedObject.text).
             attr('href', `${ameise_base_url}maklerportal/?show=kunde&kunde=${selectedObject.id}`);
             archive_btn.show();
             $("#contract-tag-dropdown, #division-tag-dropdown").show();
             manageContractSelects();
+        }
+
+        input.addEventListener('awesomplete-selectcomplete', function (e) {
+            const selectedValue = e.text.value;
+            const selectedObject = dataList.find(item => item.text === selectedValue);
+            if (selectedObject) {
+                selectCustomer(selectedObject);
+            }
         });
     });
 
@@ -370,6 +384,9 @@ $(document).ready(function() {
 
             // Append the container to the "conversation" element
             conversation.append(container);
+            if (window.ameiseSuggestion) {
+                window.ameiseSuggestion.init();
+            }
             }
         })
         .catch(error => {
