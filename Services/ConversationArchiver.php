@@ -173,8 +173,11 @@ class ConversationArchiver
     /**
      * Ob ein Thread überhaupt in die Ameise gehört — ohne Bezug auf eine
      * Verbindung, deshalb auch im Cron nutzbar, bevor ein Job entsteht.
+     *
+     * @param int|null $firstThreadId ID des ersten Threads der Konversation, falls
+     *                                bekannt; sonst wird sie bei Notizen abgefragt.
      */
-    public static function isArchivableThread($conversation, $thread)
+    public static function isArchivableThread($conversation, $thread, $firstThreadId = null)
     {
         // Never archive system line items (status changes, assignments, etc.).
         // They carry no real content, so the CRM rejects them and the whole
@@ -199,6 +202,10 @@ class ConversationArchiver
 
         if ($conversation->type != Conversation::TYPE_PHONE) {
             return false;
+        }
+
+        if ($firstThreadId !== null) {
+            return (int) $thread->id === (int) $firstThreadId;
         }
 
         return self::isFirstConversationThread($conversation, $thread);

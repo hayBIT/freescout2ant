@@ -1,3 +1,17 @@
+// Übersetzung aus dem JSON-Block #ameise-lang (partials/lang_js), sonst der
+// Originaltext. Steht in jedem Modul-Skript, weil die Ladereihenfolge offen ist.
+function ameiseT(text) {
+    if (ameiseT.map === undefined) {
+        var el = document.getElementById('ameise-lang');
+        try {
+            ameiseT.map = el ? JSON.parse(el.textContent) : {};
+        } catch (e) {
+            ameiseT.map = {};
+        }
+    }
+    return ameiseT.map[text] || text;
+}
+
 $(document).ready(function() {
   const csrfToken = $('meta[name="csrf-token"]').attr('content');
  // Initialize a single Select2 instance for email address selection
@@ -39,7 +53,7 @@ function initializeSelect2(context) {
 
                     if (data.crmUsers && data.crmUsers.length > 0) {
                         let crmUsersGroup = {
-                            text: 'Ameise Users',
+                            text: ameiseT('Ameise Users'),
                             children: []
                         };
                         data.crmUsers.forEach(function(user) {
@@ -61,7 +75,7 @@ function initializeSelect2(context) {
 
                     if (data.fsUsers && data.fsUsers.length > 0) {
                         let fsUsersGroup = {
-                            text: 'Other Users',
+                            text: ameiseT('Other Users'),
                             children: []
                         };
                         data.fsUsers.forEach(function(user) {
@@ -78,7 +92,7 @@ function initializeSelect2(context) {
             }
         },
         minimumInputLength: 2,
-        placeholder: 'Searching...',
+        placeholder: ameiseT('Searching...'),
         allowClear: true,
         containerCssClass: "select2-multi-container", // select2-with-loader
         dropdownCssClass: "select2-multi-dropdown",

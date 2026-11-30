@@ -1,3 +1,17 @@
+// Übersetzung aus dem JSON-Block #ameise-lang (partials/lang_js), sonst der
+// Originaltext. Steht in jedem Modul-Skript, weil die Ladereihenfolge offen ist.
+function ameiseT(text) {
+    if (ameiseT.map === undefined) {
+        var el = document.getElementById('ameise-lang');
+        try {
+            ameiseT.map = el ? JSON.parse(el.textContent) : {};
+        } catch (e) {
+            ameiseT.map = {};
+        }
+    }
+    return ameiseT.map[text] || text;
+}
+
 $(document).ready(function() {
     const csrfToken = $('meta[name="csrf-token"]').attr('content');
     let archiveInProgress = false;
@@ -77,7 +91,7 @@ $(document).ready(function() {
                     applySuggestions(data);
                 }
             })
-            .catch(error => $('#result').html('An error occurred while fetching data.'));
+            .catch(error => $('#result').text(ameiseT('An error occurred while fetching data.')));
         });
     
         input.addEventListener('awesomplete-selectcomplete', function (e) {
@@ -241,12 +255,12 @@ $(document).ready(function() {
                 } else {
                     // Archivierung fehlgeschlagen: die Zuordnung wurde serverseitig
                     // nicht gespeichert, deshalb hier auch nicht neu laden.
-                    showArchiveError(response.message || 'Die Archivierung in der Ameise ist fehlgeschlagen. Die Zuordnung wurde nicht gespeichert.');
+                    showArchiveError(response.message || ameiseT('Die Archivierung in der Ameise ist fehlgeschlagen. Die Zuordnung wurde nicht gespeichert.'));
                 }
             },
             error: function(error) {
                 setArchiveRunning(false);
-                showArchiveError('Die Archivierung in der Ameise ist fehlgeschlagen. Die Zuordnung wurde nicht gespeichert.');
+                showArchiveError(ameiseT('Die Archivierung in der Ameise ist fehlgeschlagen. Die Zuordnung wurde nicht gespeichert.'));
             }
         });
     });
@@ -282,7 +296,7 @@ $(document).ready(function() {
         }
 
         if (running) {
-            const loadingLabel = archiveBtn.data('loading-label') || 'Archivierung läuft …';
+            const loadingLabel = archiveBtn.data('loading-label') || ameiseT('Archivierung läuft …');
             archiveBtn.empty()
                 .append($('<span>', { 'class': 'ameise-spinner', 'aria-hidden': 'true' }))
                 .append(document.createTextNode(loadingLabel));
@@ -297,7 +311,7 @@ $(document).ready(function() {
 
     function manageContractSelects() {
         $('#contract-tag-dropdown').select2({
-            placeholder: 'Verträge',
+            placeholder: ameiseT('Verträge'),
             width: '350px',
             tokenSeparators: [',', ' '],
             createTag: function(params) {
@@ -310,7 +324,7 @@ $(document).ready(function() {
         });
 
         $('#division-tag-dropdown').select2({
-            placeholder: 'Sparten',
+            placeholder: ameiseT('Sparten'),
             width: '350px',
             tokenSeparators: [',', ' '],
             createTag: function(params) {
