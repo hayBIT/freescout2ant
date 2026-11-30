@@ -23,6 +23,15 @@ class ConversationArchiver
     /** Grund des letzten Fehlschlags in archiveConversationWithAttachments(). */
     private $lastAttachmentError;
 
+    /** Alle Anhänge, die seit dem Erzeugen nicht archiviert werden konnten. */
+    private $attachmentErrors = [];
+
+    /**
+     * Eine Datei liegt beim Senden mehrfach im Speicher: als gelesener Inhalt,
+     * im Request-Body von Guzzle und bei Bildern zusätzlich als PDF.
+     */
+    private const ATTACHMENT_MEMORY_FACTOR = 3;
+
     public function __construct(
         CrmApiClient $apiClient,
         ?SenderExclusion $senderExclusion = null,
@@ -46,6 +55,89 @@ class ConversationArchiver
     public function getLastAttachmentError()
     {
         return $this->lastAttachmentError;
+    }
+
+    /**
+     * Gründe aller Anhänge, die nicht archiviert werden konnten — auch wenn die
+     * Nachricht selbst archiviert wurde und der Thread damit als erledigt gilt.
+     *
+     * @return string[]
+     */
+    public function getAttachmentErrors(): array
+    {
+        return $this->attachmentErrors;
+    }
+
+    /**
+     * Obergrenze je Anhang in Bytes aus AMEISE_MAX_ATTACHMENT_MB; 0 = keine.
+     */
+    public static function maxAttachmentBytes(): int
+    {
+        $megabytes = (float) config('ameisemodule.ameise_max_attachment_mb', 0);
+
+        return $megabytes > 0 ? (int) round($megabytes * 1024 * 1024) : 0;
+    }
+
+    /**
+     * Grund, warum ein Anhang dieser Größe nicht gesendet wird, oder null.
+     *
+     * Ohne diese Prüfung bricht ein zu großer Anhang den ganzen PHP-Prozess
+     * mit "Allowed memory size exhausted" ab — samt der übrigen Nachrichten
+     * des Laufs und ohne verwertbare Meldung.
+     */
+    public static function attachmentSizeProblem(string $name, int $bytes, ?int $memoryLimit = null, ?int $memoryUsage = null)
+    {
+        $limit = self::maxAttachmentBytes();
+        if ($limit > 0 && $bytes > $limit) {
+            return __('Anhang :name (:size MB) überschreitet die eingestellte Grenze von :limit MB.', [
+                'name' => $name,
+                'size' => self::megabytes($bytes),
+                'limit' => self::megabytes($limit),
+            ]);
+        }
+
+        $memoryLimit = $memoryLimit ?? self::phpMemoryLimit();
+        if ($memoryLimit > 0) {
+            $available = $memoryLimit - ($memoryUsage ?? memory_get_usage(true));
+            if ($bytes * self::ATTACHMENT_MEMORY_FACTOR > $available) {
+                return __('Anhang :name (:size MB) ist zu groß für den verfügbaren Arbeitsspeicher (PHP memory_limit).', [
+                    'name' => $name,
+                    'size' => self::megabytes($bytes),
+                ]);
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * memory_limit in Bytes; 0 bei unbegrenzt (-1) oder unlesbarem Wert.
+     */
+    public static function phpMemoryLimit(?string $value = null): int
+    {
+        $value = trim((string) ($value ?? ini_get('memory_limit')));
+        if ($value === '' || $value === '-1' || !preg_match('/^(\d+)\s*([kmg]?)$/i', $value, $matches)) {
+            return 0;
+        }
+
+        $bytes = (int) $matches[1];
+        switch (strtolower($matches[2])) {
+            case 'g':
+                $bytes *= 1024;
+                // no break
+            case 'm':
+                $bytes *= 1024;
+                // no break
+            case 'k':
+                $bytes *= 1024;
+        }
+
+        return $bytes;
+    }
+
+    private static function megabytes(int $bytes): string
+    {
+        return number_format($bytes / 1048576, 1, ',', '');
     }
 
     /**
@@ -184,7 +276,14 @@ class ConversationArchiver
                 $path = storage_path("app/attachment/{$attachment['file_dir']}{$attachment['file_name']}");
                 if (!file_exists($path)) {
                     \Helper::log('conversation_archive', 'Attachment file not found: ' . $path);
-                    $this->lastAttachmentError = __('Anhang :name nicht gefunden.', ['name' => $attachment['file_name']]);
+                    $this->rememberAttachmentError(__('Anhang :name nicht gefunden.', ['name' => $attachment['file_name']]));
+                    $allArchived = false;
+                    continue;
+                }
+                $sizeProblem = self::attachmentSizeProblem($attachment['file_name'], (int) @filesize($path));
+                if ($sizeProblem !== null) {
+                    \Helper::log('conversation_archive', $sizeProblem);
+                    $this->rememberAttachmentError($sizeProblem);
                     $allArchived = false;
                     continue;
                 }
@@ -223,14 +322,20 @@ class ConversationArchiver
                     );
                 } else {
                     \Helper::log('conversation_archive', 'Failed to archive attachment: ' . $subject);
-                    $this->lastAttachmentError = __('Anhang :name:', ['name' => $subject]) . ' '
-                        . ($this->apiClient->getLastArchiveError() ?: __('Unbekannter Fehler'));
+                    $this->rememberAttachmentError(__('Anhang :name:', ['name' => $subject]) . ' '
+                        . ($this->apiClient->getLastArchiveError() ?: __('Unbekannter Fehler')));
                     $allArchived = false;
                 }
             }
         }
 
         return $allArchived;
+    }
+
+    private function rememberAttachmentError(string $error)
+    {
+        $this->lastAttachmentError = $error;
+        $this->attachmentErrors[] = $error;
     }
 
     public function isScanOnly($conversation)

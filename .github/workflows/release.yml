@@ -1,0 +1,39 @@
+name: Release
+
+# Ein Tag der Form v1.2.3 baut das Modul-Zip und legt das Release an.
+# Die Version im Tag muss mit "version" in module.json übereinstimmen,
+# sonst zeigt FreeScout nach dem Update eine falsche Versionsnummer.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version prüfen
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          module=$(php -r 'echo json_decode(file_get_contents("module.json"), true)["version"];')
+          if [ "$tag" != "$module" ]; then
+            echo "::error::Tag v$tag passt nicht zu module.json ($module)."
+            exit 1
+          fi
+
+      # Inhalt liegt direkt im Zip-Wurzelverzeichnis — so wie es die
+      # Installationsanleitung erwartet (in Modules/AmeiseModule entpacken).
+      # Ausgeschlossen ist, was .gitattributes mit export-ignore markiert.
+      - name: Zip bauen
+        run: git archive --format=zip -o "AmeiseModule-${GITHUB_REF_NAME}.zip" HEAD
+
+      - name: Release anlegen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "AmeiseModule-${GITHUB_REF_NAME}.zip" \
+            --title "$GITHUB_REF_NAME" --generate-notes

@@ -1,0 +1,5 @@
+# Nicht ins Modul-Zip (git archive, Release-Workflow)
+/tests export-ignore
+/.github export-ignore
+/.gitignore export-ignore
+/.gitattributes export-ignore

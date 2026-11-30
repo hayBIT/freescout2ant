@@ -248,12 +248,22 @@ class AmeiseController extends Controller
             $response['message'] = __('Nicht alle Nachrichten konnten in der Ameise archiviert werden.')
                 . ($firstError ? ' ' . __('Grund: :error', ['error' => $firstError]) : '');
         }
+        $notices = [];
         if (!empty($excludedSenders)) {
             // Einzelne Nachrichten wurden wegen des Absenders übersprungen.
-            $response['notice'] = __(
+            $notices[] = __(
                 'Nicht alle Nachrichten wurden archiviert: Die Absenderadresse :sender ist in den Ameise-Einstellungen von der Archivierung ausgeschlossen.',
                 ['sender' => implode(', ', $excludedSenders)]
             );
+        }
+        // Die Nachricht ist archiviert, einzelne Anhänge aber nicht — ohne
+        // diesen Hinweis bliebe das unbemerkt.
+        $attachmentErrors = array_values(array_unique($this->archiver->getAttachmentErrors()));
+        if (!empty($attachmentErrors)) {
+            $notices[] = __('Nicht alle Anhänge wurden archiviert:') . ' ' . implode(' ', $attachmentErrors);
+        }
+        if (!empty($notices)) {
+            $response['notice'] = implode(' ', $notices);
         }
 
         return response()->json($response);
