@@ -1,0 +1,43 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['7.4', '8.1', '8.3']
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: pdo_sqlite, mbstring, openssl
+          coverage: none
+          tools: composer:v2
+
+      # Syntax aller Moduldateien auf jeder Version — FreeScout lädt sie ohne
+      # eigenen Build-Schritt, ein Fehler fiele sonst erst beim Kunden auf.
+      - name: Syntax prüfen
+        run: |
+          find . -name '*.php' -not -path './tests/vendor/*' -print0 \
+            | xargs -0 -n1 php -l > /dev/null
+
+      - name: Abhängigkeiten installieren
+        working-directory: tests
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: PHPUnit
+        working-directory: tests
+        run: vendor/bin/phpunit

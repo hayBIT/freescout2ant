@@ -1,0 +1,25 @@
+{
+    "name": "freescout/ameisemodule-tests",
+    "description": "Testumgebung des Ameise-Moduls. Wird nicht mit dem Modul ausgeliefert.",
+    "type": "project",
+    "license": "AGPL-3.0",
+    "require": {
+        "php": ">=7.4"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^9.6",
+        "illuminate/database": "^8.83",
+        "illuminate/encryption": "^8.83",
+        "illuminate/console": "^8.83",
+        "illuminate/view": "^8.83"
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Modules\\AmeiseModule\\": "../",
+            "AmeiseTests\\": "./"
+        }
+    },
+    "config": {
+        "sort-packages": true
+    }
+}
