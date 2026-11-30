@@ -10,7 +10,7 @@
         </div>
         <div class="collapse-conv-ameise panel-collapse collapse in">
             <div class="conversation-contracts panel-body" id="contracts-list">
-                @if ($archives->isNotEmpty() && file_exists(storage_path('user_' . auth()->user()->id . '_ant.txt')))
+                @if ($archives->isNotEmpty() && \Modules\AmeiseModule\Services\TokenService::isConnected(auth()->user()->id))
                     <div class="conversation-archives-data">
                         @foreach ($archives as $archive)
                             @php

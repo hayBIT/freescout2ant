@@ -451,6 +451,6 @@ class ArchiveEntryController extends Controller
 
     private function isConnected(): bool
     {
-        return auth()->user() && file_exists(storage_path('user_' . auth()->user()->id . '_ant.txt'));
+        return auth()->user() && TokenService::isConnected(auth()->user()->id);
     }
 }

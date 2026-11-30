@@ -1,4 +1,4 @@
-@if (file_exists(storage_path('user_' . auth()->user()->id . '_ant.txt')))
+@if (\Modules\AmeiseModule\Services\TokenService::isConnected(auth()->user()->id))
 <div class="modal fade" tabindex="-1" role="dialog" id="ameise-entry-modal">
     <div class="modal-dialog" role="document">
         <div class="modal-content">
