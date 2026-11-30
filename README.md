@@ -187,6 +187,14 @@ greift sie wieder auf. Die Seite liest nur lokale Daten und ruft keine API auf.
 Nach dem Update ist die Datenbankmigration nötig (`php artisan migrate`), sonst bleibt
 der Abschnitt zu den Fehlversuchen leer — die Archivierung selbst läuft unverändert.
 
+## Token-Dateien
+
+Die Zugangsdaten je Benutzer liegen in `storage/user_<ID>_ant.txt` und werden mit dem
+`APP_KEY` der FreeScout-Installation verschlüsselt. Ältere Dateien im Klartext werden
+weiter gelesen und beim nächsten Token-Refresh verschlüsselt. Wird der `APP_KEY`
+geändert, lassen sich die Dateien nicht mehr lesen — die Benutzer verbinden sich dann
+einmal neu über das Ameisen-Symbol.
+
 ## Logging
 Verbose module logs (including Cron-Logeinträge) are disabled by default to avoid
 ein übermäßiges Wachstum der `activity_logs`-Tabelle. Bei Bedarf können Sie sie

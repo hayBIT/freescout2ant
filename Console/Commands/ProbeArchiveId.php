@@ -53,7 +53,7 @@ class ProbeArchiveId extends Command
         }
 
         $userId = $this->option('user') ?: $this->firstConnectedUserId();
-        if (!$userId || !file_exists(storage_path('user_' . $userId . '_ant.txt'))) {
+        if (!$userId || !\Modules\AmeiseModule\Services\TokenService::isConnected($userId)) {
             $this->error('Kein Benutzer mit bestehender Ameise-Verbindung gefunden. Bitte --user angeben.');
             return 1;
         }

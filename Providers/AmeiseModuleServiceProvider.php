@@ -108,7 +108,7 @@ class AmeiseModuleServiceProvider extends ServiceProvider
 
     private function isUserConnected($user)
     {
-        return $user && file_exists(storage_path("user_" . $user->id . "_ant.txt"));
+        return $user && \Modules\AmeiseModule\Services\TokenService::isConnected($user->id);
     }
 
     private function createArchiver($userId)

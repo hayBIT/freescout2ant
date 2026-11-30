@@ -75,6 +75,15 @@ class ConversationArchiver
 
     public function shouldArchiveThread($conversation, $thread)
     {
+        return self::isArchivableThread($conversation, $thread);
+    }
+
+    /**
+     * Ob ein Thread überhaupt in die Ameise gehört — ohne Bezug auf eine
+     * Verbindung, deshalb auch im Cron nutzbar, bevor ein Job entsteht.
+     */
+    public static function isArchivableThread($conversation, $thread)
+    {
         // Never archive system line items (status changes, assignments, etc.).
         // They carry no real content, so the CRM rejects them and the whole
         // archive run would be reported as failed (dialog stays open).
@@ -97,10 +106,10 @@ class ConversationArchiver
             return false;
         }
 
-        return $this->isFirstConversationThread($conversation, $thread);
+        return self::isFirstConversationThread($conversation, $thread);
     }
 
-    private function isFirstConversationThread($conversation, $thread)
+    private static function isFirstConversationThread($conversation, $thread)
     {
         $firstThreadId = Thread::where('conversation_id', $conversation->id)->orderBy('id', 'asc')->value('id');
 

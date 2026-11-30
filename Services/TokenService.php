@@ -3,6 +3,7 @@
 namespace Modules\AmeiseModule\Services;
 
 use GuzzleHttp\Client;
+use Illuminate\Support\Facades\Crypt;
 use GuzzleHttp\Exception\ClientException as Exception;
 
 class TokenService
@@ -87,14 +88,14 @@ class TokenService
                     return $result;
                 }
             }
-            $tokens = json_decode(file_get_contents(storage_path($this->file)));
+            $tokens = $this->readTokens();
             if (!$tokens || empty($tokens->access_token) || empty($tokens->expires_in)) {
                 $this->ameiseLogStatus && \Helper::log('token_end_point', 'Token file is invalid or incomplete. Requesting a new token file.');
                 $result = $this->createTokenFile();
                 if (isset($result)) {
                     return $result;
                 }
-                $tokens = json_decode(file_get_contents(storage_path($this->file)));
+                $tokens = $this->readTokens();
             }
             $this->access_token = $tokens->access_token;
             if (!empty($tokens->ma)) {
@@ -163,12 +164,54 @@ class TokenService
 
     private function readTokens()
     {
-        $path = storage_path($this->file);
+        return self::readTokenFile(storage_path($this->file));
+    }
+
+    /**
+     * Pfad der Token-Datei eines Benutzers. Ihr Vorhandensein bedeutet
+     * „mit der Ameise verbunden“.
+     */
+    public static function tokenPath($userId): string
+    {
+        return storage_path('user_' . $userId . '_ant.txt');
+    }
+
+    public static function isConnected($userId): bool
+    {
+        return !empty($userId) && file_exists(self::tokenPath($userId));
+    }
+
+    /**
+     * Liest eine Token-Datei. Seit dieser Fassung ist sie mit dem APP_KEY
+     * verschlüsselt; ältere Dateien liegen als JSON im Klartext vor und
+     * werden weiter gelesen — beim nächsten Schreiben (Refresh) werden sie
+     * verschlüsselt. Lässt sich eine Datei nicht entschlüsseln (APP_KEY
+     * geändert), gilt sie als ungültig und der Benutzer verbindet sich neu.
+     *
+     * @return object|array|null
+     */
+    public static function readTokenFile(string $path, bool $assoc = false)
+    {
         if (!file_exists($path)) {
             return null;
         }
 
-        return json_decode((string) file_get_contents($path));
+        $raw = trim((string) @file_get_contents($path));
+        if ($raw === '') {
+            return null;
+        }
+
+        if ($raw[0] !== '{') {
+            try {
+                $raw = Crypt::decryptString($raw);
+            } catch (\Exception $e) {
+                return null;
+            }
+        }
+
+        $decoded = json_decode($raw, $assoc);
+
+        return ($assoc ? is_array($decoded) : is_object($decoded)) ? $decoded : null;
     }
 
     /**
@@ -181,7 +224,8 @@ class TokenService
         $path = storage_path($this->file);
         $tmp = $path . '.' . bin2hex(random_bytes(6)) . '.tmp';
 
-        if (file_put_contents($tmp, json_encode($data)) === false) {
+        // Zugangsdaten nicht im Klartext auf der Platte ablegen.
+        if (file_put_contents($tmp, Crypt::encryptString(json_encode($data))) === false) {
             @unlink($tmp);
 
             return false;
@@ -274,7 +318,7 @@ class TokenService
     public function userInfo()
     {
         try {
-            $tokens = json_decode(file_get_contents(storage_path($this->file)));
+            $tokens = $this->readTokens();
             $this->ameiseLogStatus && \Helper::log(
                 'user_info',
                 'Sending a userinfo request with access token fingerprint: ' . $this->tokenFingerprint($this->access_token)
@@ -331,7 +375,7 @@ class TokenService
             return false;
         }
 
-        $tokens = json_decode(file_get_contents($filePath));
+        $tokens = $this->readTokens();
         if (empty($tokens->refresh_token)) {
             return false;
         }

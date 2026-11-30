@@ -41,7 +41,7 @@ class StatusReport
             if (!preg_match('/user_(\d+)_ant\.txt$/', $file, $matches)) {
                 continue;
             }
-            $tokens = json_decode((string) @file_get_contents($file), true);
+            $tokens = TokenService::readTokenFile($file, true);
             $scope = is_array($tokens) ? (string) ($tokens['scope'] ?? '') : '';
             $user = User::find((int) $matches[1]);
 

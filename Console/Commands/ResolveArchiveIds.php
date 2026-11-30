@@ -184,7 +184,7 @@ class ResolveArchiveIds extends Command
             return $resolvers[$userId];
         }
 
-        if (!$userId || !file_exists(storage_path('user_' . $userId . '_ant.txt'))) {
+        if (!$userId || !\Modules\AmeiseModule\Services\TokenService::isConnected($userId)) {
             $this->warn('Benutzer ' . ($userId ?: '—') . ' ist nicht mit der Ameise verbunden — Einträge bleiben offen.');
             return $resolvers[$userId] = null;
         }

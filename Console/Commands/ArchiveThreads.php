@@ -5,10 +5,12 @@ namespace Modules\AmeiseModule\Console\Commands;
 use App\Thread;
 use App\User;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 use Modules\AmeiseModule\Entities\CrmArchive;
 use Modules\AmeiseModule\Entities\CrmArchiveThread;
 use Modules\AmeiseModule\Jobs\ArchiveThreadsJob;
 use Modules\AmeiseModule\Services\ArchiveFailureTracker;
+use Modules\AmeiseModule\Services\ConversationArchiver;
 use Modules\AmeiseModule\Services\SenderExclusion;
 
 class ArchiveThreads extends Command
@@ -47,22 +49,38 @@ class ArchiveThreads extends Command
         $dispatched = 0;
         $waiting = 0;
 
-        // IDs aller archivierten Konversationen
-        $conversationIds = CrmArchiveThread::distinct()->pluck('conversation_id')->toArray();
-        // IDs aller Threads, die bereits archiviert wurden
-        $threadIds = CrmArchiveThread::distinct()->pluck('thread_id')->toArray();
-
+        // Unarchivierte Threads in Konversationen, die bereits archiviert
+        // wurden. Als Unterabfragen statt als ID-Listen: die Listen wuchsen
+        // mit jedem archivierten Thread und landeten vollständig als
+        // Platzhalter in der Abfrage.
+        //
+        // System-Einträge (Statuswechsel, Zuweisungen) archiviert das Modul
+        // nie; ohne diesen Filter entstand für jeden von ihnen alle fünf
+        // Minuten ein Job, der nichts tat.
         $threads = Thread::select('threads.*')
-            ->where('state', Thread::STATE_PUBLISHED)
-            ->whereNotIn('threads.id', $threadIds)
-            ->whereIn('threads.conversation_id', $conversationIds)
-            ->with(['conversation', 'attachments'])
+            ->where('threads.state', Thread::STATE_PUBLISHED)
+            ->where('threads.type', '!=', Thread::TYPE_LINEITEM)
+            ->whereIn('threads.conversation_id', function ($query) {
+                $query->select('conversation_id')->from('crm_archive_threads');
+            })
+            ->whereNotExists(function ($query) {
+                $query->select(DB::raw(1))
+                    ->from('crm_archive_threads')
+                    ->whereColumn('crm_archive_threads.thread_id', 'threads.id');
+            })
+            ->with('conversation')
             ->get();
 
         $senderExclusion = new SenderExclusion();
         $failures = new ArchiveFailureTracker();
 
         foreach ($threads as $thread) {
+            // Dieselbe Regel wie beim Archivieren (z. B. Notizen nur als
+            // erster Thread einer Telefon-Konversation).
+            if (!$thread->conversation || !ConversationArchiver::isArchivableThread($thread->conversation, $thread)) {
+                continue;
+            }
+
             // Ausgeschlossene Absender gar nicht erst einreihen, sonst würde
             // der Cron alle fünf Minuten vergeblich Jobs erzeugen.
             if ($senderExclusion->isConfigured() && $thread->conversation) {

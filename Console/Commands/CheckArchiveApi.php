@@ -44,7 +44,7 @@ class CheckArchiveApi extends Command
             $this->error('Benutzer ' . $userId . ' existiert nicht.');
             return 1;
         }
-        if (!file_exists(storage_path('user_' . $userId . '_ant.txt'))) {
+        if (!\Modules\AmeiseModule\Services\TokenService::isConnected($userId)) {
             $this->error('Benutzer ' . $userId . ' ist nicht mit der Ameise verbunden.');
             return 1;
         }
@@ -142,7 +142,7 @@ class CheckArchiveApi extends Command
     {
         $this->line('Scope (angefragt): ' . config('ameisemodule.ameise_scope'));
 
-        $tokens = json_decode((string) @file_get_contents(storage_path('user_' . $userId . '_ant.txt')), true);
+        $tokens = \Modules\AmeiseModule\Services\TokenService::readTokenFile(\Modules\AmeiseModule\Services\TokenService::tokenPath($userId), true);
         if (!is_array($tokens)) {
             return;
         }
