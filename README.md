@@ -180,6 +180,27 @@ Einträge ohne ermittelte UUID sind mit *nicht zugeordnet* gekennzeichnet und ha
 Stift-Symbol. Das Symbol ↻ in der Kopfzeile schlägt die Zuordnung für die geöffnete
 Konversation nach; beim ersten Öffnen geschieht das automatisch.
 
+## Archivstatus in der Konversationsliste
+
+Vor dem Betreff jeder Konversation, die einem Ameise-Kunden zugeordnet ist, steht ein
+Ameisen-Symbol:
+
+* **grün** — alle Nachrichten sind archiviert,
+* **grau** — einzelne Nachrichten fehlen noch (die Nacharchivierung holt sie nach),
+* **rot** — mindestens eine Nachricht wurde nach allen Versuchen aufgegeben; Details
+  unter *Einstellungen → Ameise → Status*.
+
+Konversationen ohne Zuordnung bleiben ohne Symbol. Der Status wird für die ganze Seite
+mit wenigen Abfragen aus den lokalen Tabellen gelesen, ohne API-Aufruf.
+
+## Sprachen
+
+Die Oberfläche folgt der Sprache des FreeScout-Benutzers. Die Texte im Code sind die
+Schlüssel; `Resources/lang/en.json` übersetzt die deutschen, `Resources/lang/de.json`
+die wenigen englischen. Texte der Skripte stehen zusätzlich in
+`Resources/views/partials/lang_js.blade.php`. `tests/Unit/TranslationsTest.php` prüft,
+dass jeder Text eine Übersetzung hat und keine verwaist ist.
+
 ## Status und fehlgeschlagene Archivierungen
 
 Unter **Einstellungen → Ameise** zeigt der Abschnitt *Status* unterhalb des Formulars:

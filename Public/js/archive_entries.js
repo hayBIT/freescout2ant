@@ -1,3 +1,17 @@
+// Übersetzung aus dem JSON-Block #ameise-lang (partials/lang_js), sonst der
+// Originaltext. Steht in jedem Modul-Skript, weil die Ladereihenfolge offen ist.
+function ameiseT(text) {
+    if (ameiseT.map === undefined) {
+        var el = document.getElementById('ameise-lang');
+        try {
+            ameiseT.map = el ? JSON.parse(el.textContent) : {};
+        } catch (e) {
+            ameiseT.map = {};
+        }
+    }
+    return ameiseT.map[text] || text;
+}
+
 /**
  * Bearbeiten von Ameise-Archiveinträgen aus der Konversation heraus.
  *
@@ -100,7 +114,7 @@ $(document).ready(function () {
             })
             .fail(function () {
                 $('#ameise-entry-loading').hide();
-                alertIn('#ameise-entry-alert', 'Der Archiveintrag konnte nicht geladen werden.');
+                alertIn('#ameise-entry-alert', ameiseT('Der Archiveintrag konnte nicht geladen werden.'));
             });
     }
 
@@ -172,7 +186,7 @@ $(document).ready(function () {
             })
             .fail(function () {
                 setBusy(button, false);
-                alertIn('#ameise-entry-alert', 'Die Änderung wurde nicht gespeichert.');
+                alertIn('#ameise-entry-alert', ameiseT('Die Änderung wurde nicht gespeichert.'));
             });
     });
 
@@ -180,7 +194,7 @@ $(document).ready(function () {
         if (busy || !currentEntry) {
             return;
         }
-        if (!confirm('Diesen Archiveintrag in der Ameise als gelöscht markieren?')) {
+        if (!confirm(ameiseT('Diesen Archiveintrag in der Ameise als gelöscht markieren?'))) {
             return;
         }
 
@@ -197,7 +211,7 @@ $(document).ready(function () {
             })
             .fail(function () {
                 setBusy(button, false);
-                alertIn('#ameise-entry-alert', 'Der Eintrag konnte nicht gelöscht werden.');
+                alertIn('#ameise-entry-alert', ameiseT('Der Eintrag konnte nicht gelöscht werden.'));
             });
     });
 
@@ -219,7 +233,7 @@ $(document).ready(function () {
             return;
         }
 
-        var target = $('#ameise-entry-log').html('<span class="text-muted">Wird geladen …</span>');
+        var target = $('#ameise-entry-log').empty().append($('<span>').addClass('text-muted').text(ameiseT('Wird geladen …')));
 
         post({ action: 'entry_logs', entry_id: currentEntry.id, module: module })
             .done(function (response) {
@@ -230,7 +244,7 @@ $(document).ready(function () {
                     return;
                 }
                 if (!response.items.length) {
-                    target.append($('<div>').addClass('text-muted').text('Keine Einträge im Verlauf.'));
+                    target.append($('<div>').addClass('text-muted').text(ameiseT('Keine Einträge im Verlauf.')));
                     return;
                 }
 
@@ -256,7 +270,7 @@ $(document).ready(function () {
                 });
             })
             .fail(function () {
-                target.html('<div class="text-danger">Der Verlauf konnte nicht geladen werden.</div>');
+                target.empty().append($('<div>').addClass('text-danger').text(ameiseT('Der Verlauf konnte nicht geladen werden.')));
             });
     }
 
@@ -277,7 +291,7 @@ $(document).ready(function () {
         // Die Auswahllisten kommen über einen beliebigen Eintrag des Kunden.
         var entryId = link.closest('.conversation-archives').find('.ameise-entry-edit').first().data('entry');
         if (!entryId) {
-            alertIn('#ameise-bulk-alert', 'Für diesen Kunden ist noch kein Eintrag zugeordnet.', 'info');
+            alertIn('#ameise-bulk-alert', ameiseT('Für diesen Kunden ist noch kein Eintrag zugeordnet.'), 'info');
             return;
         }
 
@@ -322,7 +336,7 @@ $(document).ready(function () {
             .fail(function () {
                 setBusy(button, false);
                 $('#ameise-bulk-progress').hide();
-                alertIn('#ameise-bulk-alert', 'Die Zuordnung wurde nicht übernommen.');
+                alertIn('#ameise-bulk-alert', ameiseT('Die Zuordnung wurde nicht übernommen.'));
             });
     });
 

@@ -75,6 +75,15 @@ class AmeiseModuleServiceProvider extends ServiceProvider
                 . '" rel="stylesheet" type="text/css">';
         });
 
+        // Übersetzungen für die Modul-Skripte. Priorität 5: Der Block muss vor
+        // den Skripten stehen, die über layout.body_bottom eingebunden werden.
+        Eventy::addAction('layout.body_bottom', function () {
+            if (!auth()->user()) {
+                return;
+            }
+            echo View::make('ameise::partials/lang_js')->render();
+        }, 5);
+
         Eventy::addAction('layout.body_bottom', function () {
             echo View::make('ameise::partials/crm_modal')->render();
         }, 10, 2);
@@ -102,6 +111,21 @@ class AmeiseModuleServiceProvider extends ServiceProvider
         Eventy::addAction('conversation.user_forwarded', function ($conversation, $thread, $forwarded_conversation, $forwarded_thread) {
             $this->handleForwardedConversation($conversation, $forwarded_conversation, $forwarded_thread);
         }, 10, 4);
+
+        // Archivstatus in der Konversationsliste: einmal je Seite für alle
+        // Zeilen laden, dann je Zeile nur noch aus dem Zwischenspeicher lesen.
+        Eventy::addFilter('conversations_table.preload_table_data', function ($conversations) {
+            \Modules\AmeiseModule\Services\ArchiveListStatus::preload($conversations);
+
+            return $conversations;
+        });
+        Eventy::addAction('conversations_table.before_subject', function ($conversation) {
+            $status = \Modules\AmeiseModule\Services\ArchiveListStatus::get($conversation);
+            if ($status !== null) {
+                echo trim(View::make('ameise::partials/list_status', ['status' => $status])->render());
+            }
+        });
+
         $this->registerSettings();
     }
 
