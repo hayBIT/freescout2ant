@@ -229,3 +229,19 @@ werden; die Einstellung im Einstellungsmenü hat Vorrang.
 Wenn der Betreff einer E-Mail `#scanonly` enthält, werden nur die Anhänge archiviert –
 die E-Mail selbst wird nicht an Ameise übertragen. Die Erkennung ist case-insensitive
 (`#scanonly`, `#SCANONLY`, `#ScanOnly` etc.).
+
+## Tests
+
+Die Tests laufen ohne FreeScout: Datenbank (SQLite im Speicher), Verschlüsselung und
+Blade-Compiler kommen aus den Illuminate-Paketen, FreeScout-Klassen werden durch Stubs
+ersetzt (`tests/Support/stubs.php`). Die Abhängigkeiten liegen in `tests/composer.json`
+und gelangen nicht in den Autoload des Moduls.
+
+```
+cd tests
+composer install
+vendor/bin/phpunit
+```
+
+GitHub Actions führt die Suite bei jedem Push auf `main` und bei Pull Requests auf
+PHP 7.4, 8.1 und 8.3 aus und prüft vorher die Syntax aller Moduldateien.
