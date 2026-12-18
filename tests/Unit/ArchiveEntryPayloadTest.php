@@ -76,4 +76,22 @@ class ArchiveEntryPayloadTest extends TestCase
         $this->assertFalse($payload['isDeleted']);
         $this->assertSame([], $payload['tags']);
     }
+
+    public function testStripsCharactersOutsideLatin1(): void
+    {
+        $entry = $this->entry();
+        $entry['text'] = "Gruß\n\u{1F4F1} 0171 123\n\u{1F4CD} Musterstraße 1 \u{2013} „Büro“ \u{2764}\u{FE0F}";
+
+        $payload = ArchiveEntryPayload::fromEntry($entry);
+
+        $this->assertSame("Gruß\n 0171 123\n Musterstraße 1 - \"Büro\"", $payload['text']);
+        $this->assertDoesNotMatchRegularExpression('/[^\x{0000}-\x{00FF}]/u', $payload['text']);
+    }
+
+    public function testTextOfOnlyEmojisBecomesNull(): void
+    {
+        $payload = ArchiveEntryPayload::fromEntry($this->entry(), ['text' => "\u{1F4F1} \u{1F4CD}"]);
+
+        $this->assertNull($payload['text']);
+    }
 }

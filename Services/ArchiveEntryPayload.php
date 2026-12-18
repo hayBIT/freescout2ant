@@ -42,6 +42,17 @@ class ArchiveEntryPayload
 
         $payload = array_merge($payload, $changes);
 
+        // Das UpdateArchiveRequestDto lehnt Zeichen außerhalb von Latin-1 mit
+        // 422 ab (z. B. Emojis aus Signaturen), obwohl der Upload sie annimmt.
+        foreach (['subject', 'text'] as $field) {
+            if (isset($payload[$field])) {
+                $payload[$field] = self::toLatin1Range((string) $payload[$field]);
+                if (trim($payload[$field]) === '') {
+                    $payload[$field] = null;
+                }
+            }
+        }
+
         // Die API verlangt Vertrags-IDs als Ganzzahlen (ContractDto.id ist
         // integer); die Oberfläche liefert Strings. Sparten-IDs bleiben Strings.
         $payload['contracts'] = self::integerIds($payload['contracts'] ?? []);
@@ -49,6 +60,32 @@ class ArchiveEntryPayload
         $payload['tags'] = self::stringIds($payload['tags'] ?? []);
 
         return $payload;
+    }
+
+    /**
+     * Ersetzt typografische Zeichen durch Latin-1-Entsprechungen und entfernt
+     * alles Übrige oberhalb von U+00FF (Emojis, Variantenselektoren, ZWJ).
+     */
+    public static function toLatin1Range(string $value): string
+    {
+        if (!preg_match('/[^\x{0000}-\x{00FF}]/u', $value)) {
+            return $value;
+        }
+
+        $value = strtr($value, [
+            "\u{2018}" => "'", "\u{2019}" => "'", "\u{201A}" => "'", "\u{2039}" => "'", "\u{203A}" => "'",
+            "\u{201C}" => '"', "\u{201D}" => '"', "\u{201E}" => '"',
+            "\u{2013}" => '-', "\u{2014}" => '-', "\u{2010}" => '-', "\u{2011}" => '-', "\u{2212}" => '-',
+            "\u{2026}" => '...', "\u{2022}" => "\u{00B7}", "\u{20AC}" => 'EUR', "\u{2122}" => 'TM',
+            "\u{2002}" => ' ', "\u{2003}" => ' ', "\u{2009}" => ' ', "\u{202F}" => ' ', "\u{2007}" => ' ',
+            "\u{2028}" => "\n", "\u{2029}" => "\n",
+        ]);
+
+        $value = preg_replace('/[^\x{0000}-\x{00FF}]/u', '', $value);
+        // Durch entfernte Symbole verwaiste Leerzeichen am Zeilenende kappen.
+        $value = preg_replace('/[ \t]+(\r?\n|$)/', '$1', $value);
+
+        return $value;
     }
 
     /**
