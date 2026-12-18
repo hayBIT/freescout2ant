@@ -63,14 +63,26 @@ class ArchiveEntryPayload
     }
 
     /**
-     * Ersetzt typografische Zeichen durch Latin-1-Entsprechungen und entfernt
-     * alles Übrige oberhalb von U+00FF (Emojis, Variantenselektoren, ZWJ).
+     * Bytes 0x80–0x9F in Windows-1252 und ihre Unicode-Zeichen. Die übrigen
+     * Bytes 0x80–0xFF entsprechen in Latin-1 dem gleichnamigen Codepunkt.
+     */
+    private const CP1252 = [
+        "\u{20AC}" => "\x80", "\u{201A}" => "\x82", "\u{0192}" => "\x83", "\u{201E}" => "\x84",
+        "\u{2026}" => "\x85", "\u{2020}" => "\x86", "\u{2021}" => "\x87", "\u{02C6}" => "\x88",
+        "\u{2030}" => "\x89", "\u{0160}" => "\x8A", "\u{2039}" => "\x8B", "\u{0152}" => "\x8C",
+        "\u{017D}" => "\x8E", "\u{2018}" => "\x91", "\u{2019}" => "\x92", "\u{201C}" => "\x93",
+        "\u{201D}" => "\x94", "\u{2022}" => "\x95", "\u{2013}" => "\x96", "\u{2014}" => "\x97",
+        "\u{02DC}" => "\x98", "\u{2122}" => "\x99", "\u{0161}" => "\x9A", "\u{203A}" => "\x9B",
+        "\u{0153}" => "\x9C", "\u{017E}" => "\x9E", "\u{0178}" => "\x9F",
+    ];
+
+    /**
+     * Bringt Text in den Bereich, den das UpdateArchiveRequestDto annimmt:
+     * Latin-1 ohne Steuerzeichen außer Tab und Zeilenumbruch.
      */
     public static function toLatin1Range(string $value): string
     {
-        if (!preg_match('/[^\x{0000}-\x{00FF}]/u', $value)) {
-            return $value;
-        }
+        $value = self::repairMojibake($value);
 
         $value = strtr($value, [
             "\u{2018}" => "'", "\u{2019}" => "'", "\u{201A}" => "'", "\u{2039}" => "'", "\u{203A}" => "'",
@@ -81,11 +93,43 @@ class ArchiveEntryPayload
             "\u{2028}" => "\n", "\u{2029}" => "\n",
         ]);
 
-        $value = preg_replace('/[^\x{0000}-\x{00FF}]/u', '', $value);
+        // Alles oberhalb U+00FF (Emojis, Variantenselektoren, ZWJ) sowie die
+        // Steuerzeichen C0 (außer Tab/CR/LF) und C1 (U+0080–U+009F). Letztere
+        // liegen formal in Latin-1, werden von der API aber abgelehnt.
+        $value = preg_replace('/[^\x{0009}\x{000A}\x{000D}\x{0020}-\x{007E}\x{00A0}-\x{00FF}]/u', '', $value);
         // Durch entfernte Symbole verwaiste Leerzeichen am Zeilenende kappen.
         $value = preg_replace('/[ \t]+(\r?\n|$)/', '$1', $value);
 
         return $value;
+    }
+
+    /**
+     * Die Ameise speichert Emojis aus dem Upload teils doppelt kodiert: die
+     * UTF-8-Bytes von 📱 (F0 9F 93 B1) als Windows-1252 gelesen ergeben
+     * "ðŸ“±". Solche Folgen werden zurückverwandelt, damit das Zeichen danach
+     * als Ganzes entfernt oder ersetzt wird statt Reste wie "ð"±" zu lassen.
+     * Nur 4-Byte-Folgen (Emojis) und 3-Byte-Folgen mit E2 (Striche,
+     * Anführungszeichen, Symbole), weil kürzere in deutschem Text auch
+     * regulär vorkommen können.
+     */
+    private static function repairMojibake(string $value): string
+    {
+        $continuation = '[\x{0080}-\x{00BF}' . implode('', array_map(function ($char) {
+            return sprintf('\x{%04X}', mb_ord($char, 'UTF-8'));
+        }, array_keys(self::CP1252))) . ']';
+
+        $pattern = '/[\x{00F0}-\x{00F4}]' . $continuation . '{3}|\x{00E2}' . $continuation . '{2}/u';
+
+        $repaired = preg_replace_callback($pattern, function ($match) {
+            $bytes = '';
+            foreach (mb_str_split($match[0], 1, 'UTF-8') as $char) {
+                $bytes .= self::CP1252[$char] ?? chr(mb_ord($char, 'UTF-8'));
+            }
+
+            return mb_check_encoding($bytes, 'UTF-8') ? $bytes : $match[0];
+        }, $value);
+
+        return $repaired ?? $value;
     }
 
     /**

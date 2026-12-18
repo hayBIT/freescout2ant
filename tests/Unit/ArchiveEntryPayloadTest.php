@@ -94,4 +94,39 @@ class ArchiveEntryPayloadTest extends TestCase
 
         $this->assertNull($payload['text']);
     }
+
+    /**
+     * So kam die Signatur aus der Ameise zurück: 📱 und 📍 doppelt kodiert,
+     * 📍 enthält dabei das C1-Steuerzeichen U+008D.
+     */
+    public function testRepairsDoubleEncodedEmojisAndControlCharacters(): void
+    {
+        $entry = $this->entry();
+        $entry['text'] = "Max\r\n\u{00F0}\u{0178}\u{201C}\u{00B1} +49 170 0000000\r\n"
+            . "\u{00F0}\u{0178}\u{201C}\u{008D} Musterweg 1, 12345 Musterstadt\r\n"
+            . "Preis \u{00E2}\u{0080}\u{0093} 5 \u{00E2}\u{201A}\u{00AC}";
+
+        $payload = ArchiveEntryPayload::fromEntry($entry);
+
+        $this->assertSame(
+            "Max\r\n +49 170 0000000\r\n Musterweg 1, 12345 Musterstadt\r\nPreis - 5 EUR",
+            $payload['text']
+        );
+    }
+
+    public function testRemovesC1ControlCharactersEvenWithoutOtherSymbols(): void
+    {
+        $payload = ArchiveEntryPayload::fromEntry($this->entry(), ['text' => "A\u{008D}B\u{0007}C\tD"]);
+
+        $this->assertSame("ABC\tD", $payload['text']);
+    }
+
+    public function testKeepsRegularGermanText(): void
+    {
+        $text = "„Grüße“ – Größe: 5 °C, ½ Maß, © 2026, Straße\r\nÄÖÜäöüß é à ç";
+
+        $payload = ArchiveEntryPayload::fromEntry($this->entry(), ['text' => $text]);
+
+        $this->assertSame("\"Grüße\" - Größe: 5 °C, ½ Maß, © 2026, Straße\r\nÄÖÜäöüß é à ç", $payload['text']);
+    }
 }
