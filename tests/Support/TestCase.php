@@ -80,6 +80,8 @@ abstract class TestCase extends BaseTestCase
             $table->integer('mailbox_id')->default(1);
             $table->string('customer_email')->nullable();
             $table->string('subject')->nullable();
+            $table->integer('status')->default(1);
+            $table->integer('user_id')->nullable();
         });
         $schema->create('threads', function ($table) {
             $table->increments('id');

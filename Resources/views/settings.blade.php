@@ -92,6 +92,21 @@
         </div>
     </div>
 
+    <div class="form-group">
+        <label for="ameise_archive_guard" class="col-sm-2 control-label">{{ __('Erst archivieren, dann schließen') }}</label>
+
+        <div class="col-sm-6">
+            <div class="checkbox">
+                <label>
+                    <input type="hidden" name="settings[ameise_archive_guard]" value="0">
+                    <input type="checkbox" id="ameise_archive_guard" name="settings[ameise_archive_guard]" value="1" @if (old('settings.ameise_archive_guard', $settings['ameise_archive_guard'])) checked @endif>
+                    {{ __('Konversationen mit Kundenvorschlag erst nach der Archivierung schließen lassen') }}
+                </label>
+            </div>
+            <p class="help-block">{{ __('Gilt für Benutzer mit Ameise-Verbindung. Ohne gefundenen Kunden, bei ausgeschlossenen Absendern und wenn die Ameise nicht erreichbar ist, wird nicht gesperrt. Wer ohne Archivierung schließen muss, gibt eine Begründung an; sie wird als Notiz gespeichert.') }}</p>
+        </div>
+    </div>
+
     <div class="form-group margin-top margin-bottom">
         <div class="col-sm-6 col-sm-offset-2">
             <button type="submit" class="btn btn-primary">

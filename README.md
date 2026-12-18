@@ -192,6 +192,35 @@ Archiviert wird über denselben Ablauf wie im Dialog, also mit Sperre, Absender-
 
 Das Suchergebnis wird pro Benutzer und Konversation 10 Minuten zwischengespeichert. Abschalten lässt sich der Vorschlag unter Einstellungen → Ameise → „Kundenvorschlag“.
 
+## Erst archivieren, dann schließen
+
+Hat die Kundensuche zu einer Konversation einen Ameise-Kunden gefunden und ist sie noch
+nicht archiviert, lehnt FreeScout das Schließen ab. Das gilt für den Statuswechsel auf
+„Geschlossen“, für das Schließen mehrerer Konversationen aus der Liste und für Antworten,
+Notizen oder Weiterleitungen mit dem Status „Geschlossen“. Ein Dialog bietet dann an:
+
+* **Jetzt archivieren:** führt zum Kundenvorschlag in der Seitenleiste.
+* **Ohne Archivierung schließen …:** mit Pflichtbegründung (3 bis 500 Zeichen). Die
+  Begründung wird als Notiz in der Konversation gespeichert, die Ausnahme gilt 30 Tage.
+  Danach wird die ursprüngliche Aktion erneut ausgeführt.
+
+Nicht gesperrt wird:
+
+* wenn kein Kunde gefunden wurde, also etwa bei Spam oder Nachrichten ohne Kundenbezug,
+* bei Absendern, die von der Archivierung ausgeschlossen sind,
+* wenn die Konversation schon geschlossen ist,
+* für Benutzer ohne Ameise-Verbindung,
+* wenn die Ameise nicht antwortet oder die Verbindung abgelaufen ist.
+
+Das Ergebnis der Suche wird je Konversation gespeichert: ein gefundener Kunde 7 Tage lang,
+„kein Kunde“ 10 Minuten lang. Wurde eine Konversation noch nie geöffnet, wird beim
+Schließen gesucht. Aus der Liste heraus geschieht das für höchstens 10 Konversationen je
+Aktion; weitere ohne bekanntes Ergebnis werden nicht gesperrt.
+
+Die Sperre greift nur bei Aktionen in der Oberfläche von FreeScout. Andere Module,
+Workflows, das API-Modul und Befehle per E-Mail schließen weiterhin ohne Prüfung.
+Abschalten lässt sie sich unter Einstellungen → Ameise → „Erst archivieren, dann schließen“.
+
 ## Archivstatus in der Konversationsliste
 
 Vor dem Betreff jeder Konversation, die einem Ameise-Kunden zugeordnet ist, steht ein

@@ -37,6 +37,11 @@ namespace App {
         {
             return '/conversation/' . $this->id;
         }
+
+        public function threads()
+        {
+            return $this->hasMany(Thread::class);
+        }
     }
 
     class User extends Model
@@ -231,6 +236,20 @@ namespace {
             public function user()
             {
                 return TestEnvironment::$user;
+            }
+        };
+    }
+
+    /**
+     * response()->json(): liefert die Daten in einem Objekt zurück, damit
+     * Tests sie prüfen können.
+     */
+    function response()
+    {
+        return new class {
+            public function json($data)
+            {
+                return (object) ['data' => $data];
             }
         };
     }

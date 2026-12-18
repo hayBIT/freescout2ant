@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Cache;
 use Modules\AmeiseModule\Http\Controllers\Concerns\ChecksConversationAccess;
 use Modules\AmeiseModule\Services\TokenService;
 use Modules\AmeiseModule\Services\CrmApiClient;
+use Modules\AmeiseModule\Services\ArchiveGuard;
 use Modules\AmeiseModule\Services\ConversationArchiver;
 use Modules\AmeiseModule\Services\ConversationLock;
 use Modules\AmeiseModule\Services\CustomerSuggestion;
@@ -85,6 +86,9 @@ class AmeiseController extends Controller
                 break;
             case 'crm_suggest':
                 return $this->suggestCustomers($inputs);
+
+            case 'archive_guard_override':
+                return $this->overrideArchiveGuard($inputs);
 
             case 'crm_conversation_archive':
                 $conversation = $this->findAccessibleConversation(
@@ -352,23 +356,7 @@ class AmeiseController extends Controller
      */
     private function findConversationCustomers(Conversation $conversation)
     {
-        $groups = [];
-        if (!empty($conversation->customer_email)) {
-            $response = $this->apiClient->fetchUserByEmail($conversation->customer_email);
-            if (isset($response['error']) && isset($response['url'])) {
-                return $response;
-            }
-            $groups[CustomerSuggestion::REASON_EMAIL][] = $response;
-        }
-        foreach ($this->extractCustomerNumbersFromConversation($conversation) as $customerNumber) {
-            $response = $this->apiClient->fetchUserByIdOrName($customerNumber);
-            if (isset($response['error']) && isset($response['url'])) {
-                return $response;
-            }
-            $groups[CustomerSuggestion::REASON_NUMBER][] = $response;
-        }
-
-        return CustomerSuggestion::merge($groups);
+        return CustomerSuggestion::search($this->apiClient, $conversation);
     }
 
     /**
@@ -396,9 +384,49 @@ class AmeiseController extends Controller
             }
             $crmUsers = $this->mapCrmUsers($response);
             Cache::put($cacheKey, $crmUsers, now()->addMinutes(CustomerSuggestion::CACHE_MINUTES));
+            ArchiveGuard::rememberHits($conversation->id, count($crmUsers));
         }
 
         return response()->json(['crmUsers' => $crmUsers]);
+    }
+
+    /**
+     * Schließen ohne Archivierung: Mit Begründung wird die Sperre für die
+     * genannten Konversationen aufgehoben; die Begründung steht danach als
+     * Notiz in der Konversation.
+     */
+    private function overrideArchiveGuard(array $inputs)
+    {
+        $reason = ArchiveGuard::normalizeReason($inputs['reason'] ?? null);
+        if ($reason === null) {
+            return response()->json([
+                'status' => false,
+                'message' => __('Bitte eine Begründung mit :min bis :max Zeichen angeben.', [
+                    'min' => ArchiveGuard::REASON_MIN_LENGTH,
+                    'max' => ArchiveGuard::REASON_MAX_LENGTH,
+                ]),
+            ]);
+        }
+
+        $guard = new ArchiveGuard();
+        $count = 0;
+        foreach (array_slice(array_unique((array) ($inputs['conversation_ids'] ?? [])), 0, 100) as $id) {
+            if (!is_scalar($id)) {
+                continue;
+            }
+            $conversation = $this->findAccessibleConversation($id);
+            if (!$conversation) {
+                continue;
+            }
+            $guard->override($conversation, auth()->user(), $reason);
+            $count++;
+        }
+
+        if (!$count) {
+            return response()->json(['status' => false, 'message' => __('Konversation nicht gefunden.')]);
+        }
+
+        return response()->json(['status' => true]);
     }
 
     private function mapCrmUsers($response): array
@@ -436,52 +464,9 @@ class AmeiseController extends Controller
         return $crmUsers;
     }
 
-    private function extractCustomerNumbersFromConversation($conversation)
-    {
-        $searchableTexts = [];
-        if (!empty($conversation->subject)) {
-            $searchableTexts[] = $conversation->subject;
-        }
-
-        foreach ($conversation->threads as $thread) {
-            if (!empty($thread->body)) {
-                $searchableTexts[] = $thread->body;
-            }
-        }
-
-        $customerNumbers = [];
-
-        foreach ($searchableTexts as $text) {
-            $numbers = $this->extractCustomerNumbers((string) $text);
-            if (!empty($numbers)) {
-                $customerNumbers = array_merge($customerNumbers, $numbers);
-            }
-        }
-
-        return array_values(array_unique($customerNumbers));
-    }
-
     private function extractCustomerNumbers($text)
     {
-        $decodedText = html_entity_decode($text, ENT_QUOTES | ENT_HTML5);
-        $decodedUrlText = rawurldecode($decodedText);
-        $plainText = strip_tags($decodedText);
-
-        // Search both the rendered text and the original HTML so customer numbers
-        // in signatures, hidden spans, or link attributes (for example kid=...)
-        // are detected.
-        $searchableText = implode(' ', array_unique([
-            $text,
-            $decodedText,
-            $decodedUrlText,
-            $plainText,
-        ]));
-
-        if (preg_match_all('/(?<!\d)5\d{9}(?!\d)/', $searchableText, $matches) > 0) {
-            return array_values(array_unique($matches[0]));
-        }
-
-        return [];
+        return CustomerSuggestion::extractCustomerNumbers((string) $text);
     }
 
     private function getFSUsers($inputs)
