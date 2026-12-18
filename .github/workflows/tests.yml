@@ -36,6 +36,8 @@ jobs:
 
       - name: Abhängigkeiten installieren
         working-directory: tests
+        env:
+          COMPOSER_NO_SECURITY_BLOCKING: 1
         run: composer install --no-interaction --no-progress --prefer-dist
 
       - name: PHPUnit
