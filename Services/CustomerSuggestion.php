@@ -40,6 +40,88 @@ class CustomerSuggestion
     }
 
     /**
+     * Sucht die Ameise-Kunden einer Konversation über die E-Mail-Adresse und
+     * über Kundennummern in Betreff und Text — dieselbe Suche wie im
+     * Archivierungsdialog.
+     *
+     * @param object $apiClient CrmApiClient (fetchUserByEmail, fetchUserByIdOrName)
+     * @param object $conversation Konversation mit geladenen Threads
+     *
+     * @return array Zusammengeführte Kunden (siehe merge()) oder bei einer
+     *               abgelaufenen Verbindung die Antwort mit 'error' und 'url'
+     */
+    public static function search($apiClient, $conversation): array
+    {
+        $groups = [];
+        if (!empty($conversation->customer_email)) {
+            $response = $apiClient->fetchUserByEmail($conversation->customer_email);
+            if (isset($response['error']) && isset($response['url'])) {
+                return $response;
+            }
+            $groups[self::REASON_EMAIL][] = $response;
+        }
+        foreach (self::extractCustomerNumbersFromConversation($conversation) as $customerNumber) {
+            $response = $apiClient->fetchUserByIdOrName($customerNumber);
+            if (isset($response['error']) && isset($response['url'])) {
+                return $response;
+            }
+            $groups[self::REASON_NUMBER][] = $response;
+        }
+
+        return self::merge($groups);
+    }
+
+    /**
+     * Alle Kundennummern aus Betreff und Texten der Konversation, jede einmal.
+     */
+    public static function extractCustomerNumbersFromConversation($conversation): array
+    {
+        $searchableTexts = [];
+        if (!empty($conversation->subject)) {
+            $searchableTexts[] = $conversation->subject;
+        }
+
+        foreach ($conversation->threads ?? [] as $thread) {
+            if (!empty($thread->body)) {
+                $searchableTexts[] = $thread->body;
+            }
+        }
+
+        $customerNumbers = [];
+        foreach ($searchableTexts as $text) {
+            $customerNumbers = array_merge($customerNumbers, self::extractCustomerNumbers((string) $text));
+        }
+
+        return array_values(array_unique($customerNumbers));
+    }
+
+    /**
+     * Kundennummern (10 Stellen, beginnend mit 5) in einem Text.
+     */
+    public static function extractCustomerNumbers(string $text): array
+    {
+        $decodedText = html_entity_decode($text, ENT_QUOTES | ENT_HTML5);
+        $decodedUrlText = rawurldecode($decodedText);
+        $plainText = strip_tags($decodedText);
+
+        // Search both the rendered text and the original HTML so customer numbers
+        // in signatures, hidden spans, or link attributes (for example kid=...)
+        // are detected.
+        $searchableText = implode(' ', array_unique([
+            $text,
+            $decodedText,
+            $decodedUrlText,
+            $plainText,
+        ]));
+
+        if (preg_match_all('/(?<!\d)5\d{9}(?!\d)/', $searchableText, $matches) > 0) {
+            return array_values(array_unique($matches[0]));
+        }
+
+        return [];
+    }
+
+    /**
      * Führt die Treffer der einzelnen Suchen zusammen: jeder Kunde einmal,
      * mit den Gründen, warum er gefunden wurde.
      *

@@ -48,6 +48,7 @@ class AmeiseModuleServiceProvider extends ServiceProvider
         ]);
         $this->loadMigrationsFrom(__DIR__ . '/../Database/Migrations');
         $this->hooks();
+        $this->registerArchiveGuard();
         // Trigger the scheduling after the application has booted
         Event::listen('bootstrapped: Illuminate\Foundation\Bootstrap\BootProviders', function () {
             $this->schedule();
@@ -99,6 +100,26 @@ class AmeiseModuleServiceProvider extends ServiceProvider
             echo View::make('ameise::partials/archive_entry_modal')->render();
         }, 10, 2);
 
+        // Sperre beim Schließen: Dialog für alle Seiten, auch die Liste, aus
+        // der mehrere Konversationen auf einmal geschlossen werden.
+        Eventy::addAction('layout.body_bottom', function () {
+            $user = auth()->user();
+            if (!$user
+                || !\Modules\AmeiseModule\Services\ArchiveGuard::isEnabled()
+                || !\Modules\AmeiseModule\Services\TokenService::isConnected($user->id)
+            ) {
+                return;
+            }
+            echo View::make('ameise::partials/archive_guard_modal')->render();
+        }, 10, 2);
+        // body_bottom steht vor jQuery; das Skript kommt deshalb in FreeScouts
+        // Skriptliste, die nach jQuery und main.js geladen wird.
+        Eventy::addFilter('javascripts', function ($javascripts) {
+            $javascripts[] = \Module::getPublicPath(AMEISE_MODULE) . '/js/archive_guard.js';
+
+            return $javascripts;
+        });
+
         Eventy::addAction('conversation.created_by_user_can_undo', function ($conversation) {
             $this->archiveIfConnected($conversation);
         });
@@ -129,6 +150,20 @@ class AmeiseModuleServiceProvider extends ServiceProvider
         $this->registerSettings();
     }
 
+
+    /**
+     * Sperre beim Schließen (siehe Services/ArchiveGuard): FreeScout bietet
+     * für Statuswechsel keinen Hook, der sie abbrechen könnte. Die Middleware
+     * hängt deshalb an der Gruppe „web“ und prüft selbst, ob die Anfrage an
+     * conversations.ajax geht.
+     */
+    private function registerArchiveGuard()
+    {
+        $router = $this->app['router'];
+        if (method_exists($router, 'pushMiddlewareToGroup')) {
+            $router->pushMiddlewareToGroup('web', \Modules\AmeiseModule\Http\Middleware\ArchiveGuardMiddleware::class);
+        }
+    }
 
     private function isUserConnected($user)
     {
@@ -218,6 +253,7 @@ class AmeiseModuleServiceProvider extends ServiceProvider
             $settings['ameise_excluded_senders'] = \Modules\AmeiseModule\Services\SenderExclusion::getRawSetting();
             // Option in der Datenbank, Standard: an.
             $settings['ameise_customer_suggestion'] = \Modules\AmeiseModule\Services\CustomerSuggestion::isEnabled() ? 1 : 0;
+            $settings['ameise_archive_guard'] = \Modules\AmeiseModule\Services\ArchiveGuard::isEnabled() ? 1 : 0;
 
             return $settings;
         }, 20, 2);

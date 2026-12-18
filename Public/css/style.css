@@ -332,3 +332,14 @@ span.loading-icon {
 #contracts-list > .ameise-suggestion-alert {
     margin: 0 0 8px;
 }
+
+/* Sperre beim Schließen: Kundenvorschlag kurz hervorheben. */
+.ameise-guard-highlight {
+    box-shadow: 0 0 0 3px #f0ad4e;
+    transition: box-shadow 0.3s;
+}
+
+.ameise-guard-list {
+    margin: 0 0 10px;
+    padding-left: 18px;
+}
