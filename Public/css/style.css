@@ -1,7 +1,11 @@
+/* An die Glyphicon-Icons der FreeScout-Toolbar angeglichen (ca. 18 px, mittig auf der Textlinie). */
 .ameise-logo{
-    width: 27px;
+    width: 18px;
     height: auto;
-    margin-bottom: 7px;
+    vertical-align: middle;
+    position: relative;
+    top: -1px;
+    margin: 0;
 }
 .conversation-archives:not(:last-child){
     border-bottom:1px solid #ddd;margin:0 0 10px 0; padding-bottom:8px;
