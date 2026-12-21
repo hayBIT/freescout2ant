@@ -1,10 +1,17 @@
-/* An die Glyphicon-Icons der FreeScout-Toolbar angeglichen (ca. 18 px, mittig auf der Textlinie). */
+/*
+ * Toolbar-Icon: Der Link steht in einem eigenen conv-action-Container und wird
+ * per Flex mittig in der Zeile ausgerichtet; Größe wie die übrigen Icons.
+ */
+.ameise-action a{
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+}
 .ameise-logo{
-    width: 18px;
+    width: 22px;
     height: auto;
-    vertical-align: middle;
-    position: relative;
-    top: -1px;
+    display: block;
     margin: 0;
 }
 .conversation-archives:not(:last-child){
