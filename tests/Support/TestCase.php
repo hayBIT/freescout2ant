@@ -89,6 +89,7 @@ abstract class TestCase extends BaseTestCase
             $table->integer('type');
             $table->integer('state')->default(\App\Thread::STATE_PUBLISHED);
             $table->string('from')->nullable();
+            $table->text('body')->nullable();
         });
 
         foreach (self::migrationClasses() as $class) {
