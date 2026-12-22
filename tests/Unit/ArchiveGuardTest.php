@@ -131,6 +131,26 @@ class ArchiveGuardTest extends TestCase
         $this->assertSame([], $this->guard()->blocked([$conversation]));
     }
 
+    public function testPreparedArchiveEntryFromWorkflowIsFree(): void
+    {
+        $conversation = $this->conversation();
+        \App\Thread::create(['conversation_id' => $conversation->id, 'type' => \App\Thread::TYPE_NOTE,
+            'body' => "Der Kontakthistorieneintrag wurde vorbereitet: <a href='https://www.maklerinfo.biz/maklerportal/?show=kunde&kunde=1&Job_archiveintrag=abc-123'>Zum Historieneintrag</a>"]);
+        ArchiveGuard::rememberHits($conversation->id, 1, $this->store);
+
+        $this->assertSame([], $this->guard()->blocked([$conversation->load('threads')]));
+    }
+
+    public function testWorkflowNoteWithoutCustomerStillBlocks(): void
+    {
+        $conversation = $this->conversation();
+        \App\Thread::create(['conversation_id' => $conversation->id, 'type' => \App\Thread::TYPE_NOTE,
+            'body' => 'Der zugehörige Kunde konnte nicht automatisch ermittelt werden. Bitte ordne diesen selbst zu.']);
+        ArchiveGuard::rememberHits($conversation->id, 1, $this->store);
+
+        $this->assertSame([(int) $conversation->id], $this->ids($this->guard()->blocked([$conversation->load('threads')])));
+    }
+
     public function testOverrideLiftsTheBlock(): void
     {
         $conversation = $this->conversation();

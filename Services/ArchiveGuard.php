@@ -9,7 +9,8 @@ use Modules\AmeiseModule\Entities\CrmArchive;
  * Ameise-Kunden gefunden und ist sie noch nicht archiviert, lässt FreeScout
  * sie erst schließen, wenn archiviert wurde oder jemand das Schließen ohne
  * Archivierung begründet. Spam und Nachrichten ohne Kundenbezug haben keinen
- * Treffer und bleiben frei.
+ * Treffer und bleiben frei. Ebenso Konversationen, die ein Workflow schon
+ * einem Kunden zugeordnet hat (vorbereiteter Historieneintrag).
  *
  * Kann die Ameise nicht antworten, wird nicht gesperrt: Eine Störung dort
  * darf den Support nicht aufhalten.
@@ -162,6 +163,9 @@ class ArchiveGuard
         if ($this->senderExclusion->getExcludedSender($conversation) !== null) {
             return false;
         }
+        if (self::hasPreparedArchiveEntry($conversation)) {
+            return false;
+        }
 
         $hits = $this->store->get(self::hitsKey($conversation->id));
         if ($hits === null) {
@@ -186,6 +190,29 @@ class ArchiveGuard
         }
 
         return (int) $hits > 0;
+    }
+
+    /**
+     * Hat ein Workflow (z. B. die Anrufnotizen) die Konversation schon einem
+     * Kunden zugeordnet? Erkennbar am Link auf den vorbereiteten
+     * Historieneintrag in einer Notiz (`Job_archiveintrag=`). Ohne erkannten
+     * Kunden enthält die Konversation den Link nicht und wird weiter geprüft.
+     */
+    public static function hasPreparedArchiveEntry($conversation): bool
+    {
+        try {
+            foreach ($conversation->threads ?? [] as $thread) {
+                if ((int) $thread->type === \App\Thread::TYPE_NOTE
+                    && preg_match('/[?&](?:amp;)?Job_archiveintrag=[^&"\'\s<]+/i', (string) ($thread->body ?? ''))
+                ) {
+                    return true;
+                }
+            }
+        } catch (\Throwable $e) {
+            // Im Zweifel wie bisher prüfen.
+        }
+
+        return false;
     }
 
     /**
